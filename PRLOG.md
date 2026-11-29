@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - deps: update rust crate env_logger to 0.11.12(pr [#311])
 - deps: update rust crate log to 0.4.35(pr [#312])
 - deps: update rust crate uuid to 1.29.3(pr [#313])
+- deps: update rust crate rstest to 0.29.0(pr [#315])
 
 ## [0.1.12] - 2026-10-25
 
@@ -778,6 +779,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#311]: https://github.com/jerus-org/gen-changelog/pull/311
 [#312]: https://github.com/jerus-org/gen-changelog/pull/312
 [#313]: https://github.com/jerus-org/gen-changelog/pull/313
+[#315]: https://github.com/jerus-org/gen-changelog/pull/315
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...HEAD
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/jerus-org/gen-changelog/compare/v0.1.10...v0.1.11
