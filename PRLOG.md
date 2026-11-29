@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - chore-add the verify-signatures policy(pr [#318])
+- chore-turn on the verify-signatures hard stop(pr [#319])
 
 ### Fixed
 
@@ -770,6 +771,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#318]: https://github.com/jerus-org/gen-changelog/pull/318
 [#310]: https://github.com/jerus-org/gen-changelog/pull/310
 [#322]: https://github.com/jerus-org/gen-changelog/pull/322
+[#319]: https://github.com/jerus-org/gen-changelog/pull/319
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...HEAD
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/jerus-org/gen-changelog/compare/v0.1.10...v0.1.11
