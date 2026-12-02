@@ -1,10 +1,9 @@
 # CLAUDE.md
 
 Rules for Claude Code working in this repository. They supplement the
-organisation's shared agent rules, which a session loads by attaching the
-private agent-rules repository named in the session's environment settings. If
-that repository is not attached, say so before the first commit and stop until
-the user confirms.
+organisation's shared agent rules, which the session's environment attaches as
+a private repository. If that repository is not attached, say so before the
+first commit and stop until the user confirms.
 
 ## Non-negotiable rules
 
