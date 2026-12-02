@@ -1,0 +1,91 @@
+# CLAUDE.md
+
+Rules for Claude Code working in this repository. They supplement the
+organisation's shared agent rules, which the session's environment attaches as
+a private repository. If that repository is not attached, say so before the
+first commit and stop until the user confirms.
+
+## Non-negotiable rules
+
+These hold whether or not the shared rules are loaded.
+
+- Never commit to `main`. Branch from a freshly fetched `origin/main`.
+- Never merge, approve or close a pull request: open it, return the URL, and
+  recommend closure.
+- Stop and report before any commit, amend or push, and wait for "go",
+  "commit and push" or "commit and pr".
+- Commits are signed as the agent's GitHub account, never as
+  `noreply@anthropic.com`. Check `git var GIT_AUTHOR_IDENT` before the first
+  commit.
+- Report a security finding privately, never in a public issue, PR, comment, doc
+  or commit message. Say nothing public about it, not even that one exists.
+- Never print a token or key.
+
+## Overview
+
+**gen-changelog** generates a change log in the Keep a Changelog format from the
+Conventional Commits in a git repository. It ships one crate, `gen-changelog`
+(library `gen_changelog` and the `gen-changelog` binary), to crates.io. The
+crate's own `CHANGELOG.md` is produced with it by the release hook.
+
+`AGENTS.md` describes the CLI and library flow in more detail. Where it
+disagrees with the tree, the tree wins.
+
+## Architecture
+
+```
+crates/gen-changelog/
+├── src/
+│   ├── cli/                # main.rs, generate_cli.rs, config_cli.rs
+│   └── lib/                # lib.rs, change_log.rs and change_log/, change_log_config.rs
+│                           #   and change_log_config/, package.rs, error.rs
+├── tests/
+│   ├── cli_tests.rs        # trycmd snapshots of the CLI
+│   ├── cmd/*.trycmd
+│   └── config_log.rs
+├── benches/
+├── docs/                   # sources for the crate README and the crate-level docs
+└── release.toml, release-hook.sh
+```
+
+- `deny.toml` (workspace root) is the single source of truth for advisory
+  ignores and license policy. `.cargo/audit.toml` is derived from it by
+  `jci-audit sync`: never edit it by hand.
+- `pcu.toml` holds the `verify-signatures` policy. It is read from `main`, never
+  from the branch under review. Only GitHub App bot addresses go in its allow
+  list; people are trusted by being collaborators with write access.
+- `PRLOG.md` and `crates/gen-changelog/CHANGELOG.md` are generated: do not edit
+  them. `crates/gen-changelog/README.md` is rebuilt at release from
+  `crates/gen-changelog/docs/`: edit the sources.
+
+## Development commands
+
+```bash
+just fmt          # nightly rustfmt (rustfmt-nightly.toml), then the stable check
+cargo fmt --all -- --check
+cargo clippy --all --tests --all-features -- -D warnings
+cargo nextest run --workspace --all-features   # CI uses nextest; `just unit-tests` runs cargo test
+cargo test --doc
+cargo audit -D warnings                         # reads .cargo/audit.toml
+cargo msrv verify                               # workstation tool
+```
+
+Regenerate the CLI snapshots after an intentional CLI change:
+`TRYCMD=overwrite cargo test -p gen-changelog --test cli_tests`, then read each
+diff. Run `just fmt` first and revert format drift onto unrelated files.
+
+## Repository-specific rules
+
+- Edition 2024. `rust-version` is 1.87: keep it in step with the
+  `min-rust-version` pipeline parameter in `.circleci/config.yml`.
+- Tag prefix: crate `gen-changelog-v<VERSION>`. The workspace release uses the
+  root `release.toml`, which does not consolidate commits.
+- A release rewrites the version text in `crates/gen-changelog/docs/lib.md` and
+  the crate README: do not edit those version strings by hand.
+
+## CI/CD
+
+CircleCI, 3-file model (`.circleci/{config.yml,release.yml,update_prlog.yml}`)
+on `jerus-org/circleci-toolkit` (version pinned in those files, bumped by
+Renovate). Tests run with nextest. A pull request runs
+`verify_commit_signatures`, which reads `pcu.toml` from `main`.
