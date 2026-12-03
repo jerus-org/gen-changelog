@@ -1,7 +1,7 @@
 use std::fmt::Display;
 
-use chrono::{DateTime, Utc};
 use git2::{ObjectType, Oid, Repository};
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use lazy_regex::{Lazy, Regex, lazy_regex};
 use semver::Version;
 use thiserror::Error;
@@ -19,19 +19,24 @@ pub static PACKAGE_PREFIX: Lazy<Regex> = lazy_regex!(
     r#"^(?P<package>(([-_]?\w+)+))-(?P<prefix>\w+)(?P<semver>(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?P<pre>-[a-z\.A-Z0-9]+)?(?P<build>\+[0-9A-Za-z-\.]+)?)$"#
 );
 
+/// The calendar date of `timestamp` in UTC.
+fn utc_date(timestamp: Timestamp) -> Date {
+    TimeZone::UTC.to_datetime(timestamp).date()
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Tag {
     id: Option<Oid>,
     name: String,
     package: Option<String>,
     semver: Option<Version>,
-    date: Option<DateTime<Utc>>,
+    date: Option<Date>,
 }
 
 impl Tag {
     pub(crate) fn new(version: &str) -> Tag {
         let semver = Version::parse(version);
-        let date = chrono::Utc::now();
+        let date = utc_date(Timestamp::now());
 
         match semver {
             Ok(_) => {
@@ -84,7 +89,7 @@ impl Tag {
         self.semver.as_ref()
     }
 
-    pub(crate) fn date(&self) -> Option<&DateTime<Utc>> {
+    pub(crate) fn date(&self) -> Option<&Date> {
         self.date.as_ref()
     }
 
@@ -118,7 +123,7 @@ pub(crate) struct TagBuilder<'a> {
     name: String,
     package: Option<String>,
     semver: Option<Version>,
-    date: Option<DateTime<Utc>>,
+    date: Option<Date>,
 }
 
 impl<'a> TagBuilder<'a> {
@@ -204,7 +209,7 @@ impl<'a> TagBuilder<'a> {
 
     pub(crate) fn get_date(&mut self) -> &mut Self {
         if self.id.is_none() {
-            let date = Some(chrono::Utc::now());
+            let date = Some(utc_date(Timestamp::now()));
             self.date = date;
             return self;
         }
@@ -245,7 +250,7 @@ impl<'a> TagBuilder<'a> {
         }
 
         let time = commit.time();
-        let date = chrono::DateTime::from_timestamp(time.seconds(), 0);
+        let date = Timestamp::from_second(time.seconds()).ok().map(utc_date);
         self.date = date;
 
         self

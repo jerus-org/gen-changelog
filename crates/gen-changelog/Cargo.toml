@@ -23,11 +23,11 @@ repository.workspace = true
 
 [dependencies]
 cargo_toml.workspace = true
-chrono.workspace = true
 clap.workspace = true
 clap-verbosity-flag.workspace = true
 env_logger.workspace = true
 git2.workspace = true
+jiff.workspace = true
 lazy-regex.workspace = true
 log.workspace = true
 semver.workspace = true
