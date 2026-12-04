@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - deps: update rust crate rstest to 0.29.0(pr [#315])
 - deps: update rust crate toml to 1.2.3(pr [#316])
 - deps: update rust crate url to 2.5.9(pr [#323])
+- deps: bump pin-project-lite to 0.2.19(pr [#327])
 
 ## [0.1.12] - 2026-10-25
 
@@ -786,6 +787,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#316]: https://github.com/jerus-org/gen-changelog/pull/316
 [#323]: https://github.com/jerus-org/gen-changelog/pull/323
 [#325]: https://github.com/jerus-org/gen-changelog/pull/325
+[#327]: https://github.com/jerus-org/gen-changelog/pull/327
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...HEAD
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/jerus-org/gen-changelog/compare/v0.1.10...v0.1.11
