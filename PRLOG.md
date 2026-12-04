@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - chore-add the verify-signatures policy(pr [#318])
 - chore-turn on the verify-signatures hard stop(pr [#319])
 - docs-add CLAUDE.md for agent sessions(pr [#325])
+- refactor-use jiff not chrono for tag dates(pr [#326])
 
 ### Fixed
 
@@ -788,6 +789,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#323]: https://github.com/jerus-org/gen-changelog/pull/323
 [#325]: https://github.com/jerus-org/gen-changelog/pull/325
 [#327]: https://github.com/jerus-org/gen-changelog/pull/327
+[#326]: https://github.com/jerus-org/gen-changelog/pull/326
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...HEAD
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/jerus-org/gen-changelog/compare/v0.1.10...v0.1.11
