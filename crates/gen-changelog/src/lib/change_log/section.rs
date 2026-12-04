@@ -316,7 +316,7 @@ impl Section {
             };
 
             let date = if let Some(d) = t.date() {
-                d.format("%Y-%m-%d").to_string()
+                d.to_string()
             } else {
                 String::new()
             };
@@ -376,6 +376,106 @@ impl Section {
                     .map(|c| format!(" - {}\n", c.title_as_string()))
                     .collect::<String>()
             ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod date_header_tests {
+    //! The date in a section header is `YYYY-MM-DD` in UTC, whether the tag is
+    //! a new release (dated now) or an existing tag (dated by its commit).
+    use std::collections::BTreeMap;
+
+    use git2::{Oid, Repository, Signature, Time};
+    use tempfile::TempDir;
+
+    use super::{section_header::SectionHeader, *};
+    use crate::test_utils::bracket_utc_today;
+
+    fn section_for(tag: Option<Tag>) -> Section {
+        Section::new(tag, &BTreeMap::new(), false, &BTreeMap::new(), false)
+    }
+
+    /// A repository with one commit at `seconds` (committer offset
+    /// `offset_minutes`) and an annotated tag on it.
+    fn repo_with_tag(seconds: i64, offset_minutes: i32) -> (TempDir, Repository, Oid) {
+        let dir = TempDir::new().expect("temp dir");
+        let repo = Repository::init(dir.path()).expect("init repo");
+        let sig = Signature::new(
+            "Test",
+            "test@example.com",
+            &Time::new(seconds, offset_minutes),
+        )
+        .expect("signature");
+        let tag_id = {
+            let tree_id = repo.index().expect("index").write_tree().expect("tree");
+            let tree = repo.find_tree(tree_id).expect("find tree");
+            let commit_id = repo
+                .commit(Some("HEAD"), &sig, &sig, "chore: test", &tree, &[])
+                .expect("commit");
+            let commit = repo.find_object(commit_id, None).expect("commit object");
+            repo.tag("v1.0.0", &commit, &sig, "v1.0.0", false)
+                .expect("annotated tag")
+        };
+        (dir, repo, tag_id)
+    }
+
+    fn tagged_header(seconds: i64, offset_minutes: i32) -> String {
+        let (_dir, repo, tag_id) = repo_with_tag(seconds, offset_minutes);
+        let tag = Tag::builder(Some(tag_id), "refs/tags/v1.0.0", &repo)
+            .get_date()
+            .build();
+        SectionHeader::from(&Some(tag)).to_string()
+    }
+
+    #[test]
+    fn new_release_header_is_dated_today_in_utc() {
+        let ((header, section_header), allowed) = bracket_utc_today(|| {
+            let tag = Tag::new("1.2.3");
+            (
+                SectionHeader::from(&Some(tag.clone())).to_string(),
+                section_for(Some(tag)).get_section_header(),
+            )
+        });
+        for text in [header, section_header] {
+            assert!(
+                allowed.iter().any(|d| text == format!("## [1.2.3] - {d}")),
+                "{text} not dated one of {allowed:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unreleased_header_has_no_date() {
+        let tag = Tag::new("not a version");
+        assert_eq!(
+            SectionHeader::from(&Some(tag.clone())).to_string(),
+            "## [Unreleased] - "
+        );
+        assert_eq!(
+            section_for(Some(tag)).get_section_header(),
+            "## [Unreleased] - "
+        );
+        assert_eq!(SectionHeader::from(&None).to_string(), "## [Unreleased]");
+        assert_eq!(section_for(None).get_section_header(), "## [Unreleased]");
+    }
+
+    #[test]
+    fn existing_tag_is_dated_by_its_commit_in_utc() {
+        // Expected dates are fixed Unix times converted by hand, not by a
+        // date-time crate. The third commit is 23:30 UTC on 14 Nov 2023 with a
+        // +02:00 committer offset: local time is already the 15th, UTC is not.
+        for (seconds, offset, expected) in [
+            (0, 0, "1970-01-01"),
+            (951_782_400, 0, "2000-02-29"),
+            (1_700_000_000, 0, "2023-11-14"),
+            (1_700_004_600, 120, "2023-11-14"),
+        ] {
+            let header = tagged_header(seconds, offset);
+            assert!(
+                header.ends_with(&format!(" - {expected}")),
+                "{seconds} (+{offset}m): {header}"
+            );
         }
     }
 }

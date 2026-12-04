@@ -57,3 +57,32 @@ pub(crate) fn with_isolated_cwd<T>(f: impl FnOnce(&Path) -> T) -> T {
     f(&temp_path)
     // `guard` drops here: CWD restored, then temp dir removed, then lock freed.
 }
+
+/// The current UTC date as `YYYY-MM-DD`, from `std` alone, so a test can check
+/// a date-time crate against an independent clock.
+fn utc_today() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock after epoch")
+        .as_secs();
+    // Days since 1970-01-01 to a civil date (proleptic Gregorian).
+    let z = (secs / 86_400) as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// Run `f` and return its result with the UTC dates read before and after,
+/// so a midnight rollover during `f` cannot fail a test.
+pub(crate) fn bracket_utc_today<T>(f: impl FnOnce() -> T) -> (T, [String; 2]) {
+    let before = utc_today();
+    let out = f();
+    (out, [before, utc_today()])
+}

@@ -15,7 +15,7 @@ impl From<&Option<Tag>> for SectionHeader {
             };
 
             let date = if let Some(d) = t.date() {
-                d.format("%Y-%m-%d").to_string()
+                d.to_string()
             } else {
                 String::new()
             };
