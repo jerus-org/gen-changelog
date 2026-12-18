@@ -15,6 +15,10 @@ use crate::{
     package::RustPackage,
 };
 
+/// Heading for breaking commits: always rendered first, whatever the
+/// configured headings, and only if the section has breaking commits.
+const BREAKING_HEADING: &str = "Breaking Changes";
+
 pub(crate) enum WalkSetup<'a> {
     NoReleases,
     HeadToRelease(&'a Tag),
@@ -205,6 +209,11 @@ impl Section {
     }
 
     fn add_conventional_commit(&mut self, commit: &ConvCommit, kind: &str) {
+        if commit.is_breaking() {
+            self.add_commit_to_hashmap(BREAKING_HEADING, commit.clone());
+            return;
+        }
+
         let group = match kind.to_lowercase().as_str() {
             "chore" => {
                 if let Some(s) = commit.scope() {
@@ -230,6 +239,11 @@ impl Section {
     }
 
     fn add_non_conventional_commit(&mut self, commit: &ConvCommit) {
+        if commit.is_breaking() {
+            self.add_commit_to_hashmap(BREAKING_HEADING, commit.clone());
+            return;
+        }
+
         let group = "Unknown".to_string();
 
         self.add_commit_to_hashmap(&group, commit.clone());
@@ -248,7 +262,9 @@ impl Section {
         if summary {
             let mut report = String::from("Summary: ");
             let mut comma_flag = false;
-            for (h, c) in self.commits.iter() {
+            let breaking = self.commits.get_key_value(BREAKING_HEADING);
+            let others = self.commits.iter().filter(|(h, _)| *h != BREAKING_HEADING);
+            for (h, c) in breaking.into_iter().chain(others) {
                 if h == "Unknown" {
                     continue;
                 }
@@ -339,7 +355,12 @@ impl Section {
             section_string.push_str(&self.report_status(true));
         }
 
-        for heading in self.headings.values() {
+        let mut headings = self.headings.values().cloned().collect::<Vec<_>>();
+        if !self.headings.contains(BREAKING_HEADING) {
+            headings.insert(0, BREAKING_HEADING.to_string());
+        }
+
+        for heading in &headings {
             log::trace!("Heading `{heading}` flag `{contains_commits}` string `{section_string}`");
             if let Some(commits) = self.commits.get(heading) {
                 if !contains_commits {
@@ -366,14 +387,20 @@ impl Section {
     }
 
     fn commits_markdown(&self, heading: &str, commits: &[ConvCommit]) -> Option<String> {
-        if !self.headings.contains(heading) | commits.is_empty() {
+        if (heading != BREAKING_HEADING && !self.headings.contains(heading)) | commits.is_empty() {
             None
         } else {
             Some(format!(
                 "### {heading}\n\n{}\n",
                 commits
                     .iter()
-                    .map(|c| format!(" - {}\n", c.title_as_string()))
+                    .map(|c| {
+                        let description = c
+                            .breaking_description()
+                            .map(|d| d.lines().map(|l| format!("   {l}\n")).collect::<String>())
+                            .unwrap_or_default();
+                        format!(" - {}\n{description}", c.title_as_string())
+                    })
                     .collect::<String>()
             ))
         }
@@ -477,5 +504,91 @@ mod date_header_tests {
                 "{seconds} (+{offset}m): {header}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod breaking_tests {
+    //! Breaking commits are listed first, under their own heading and nowhere
+    //! else, whatever their group or the configured headings.
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    fn section() -> Section {
+        let headings = BTreeMap::from([(1, "Added".to_string()), (2, "Fixed".to_string())]);
+        let mapping = BTreeMap::from([
+            ("feat".to_string(), "Added".to_string()),
+            ("fix".to_string(), "Fixed".to_string()),
+            ("docs".to_string(), "Documentation".to_string()),
+        ]);
+        Section::new(None, &headings, false, &mapping, false)
+    }
+
+    #[test]
+    fn breaking_commits_are_listed_first_and_only_there() {
+        let mut s = section();
+        s.add_commit(Some("feat: add a thing"), None);
+        s.add_commit(Some("fix!: change a thing"), None);
+        s.add_commit(Some("feat: rework"), Some("BREAKING CHANGE: reworked"));
+
+        let md = s.section_markdown();
+        let breaking = md.find("### Breaking Changes").expect("heading");
+        assert!(breaking < md.find("### Added").unwrap(), "{md}");
+        assert_eq!(1, md.matches("add a thing").count(), "{md}");
+        assert_eq!(1, md.matches("change a thing").count(), "{md}");
+        assert!(!md.contains("### Fixed"), "{md}");
+        let tail = &md[breaking..md.find("### Added").unwrap()];
+        assert!(
+            tail.contains("change a thing") && tail.contains("rework"),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn breaking_commit_in_unpublished_group_still_appears() {
+        let mut s = section();
+        s.add_commit(Some("docs!: remove the old guide"), None);
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Breaking Changes"), "{md}");
+        assert!(md.contains("remove the old guide"), "{md}");
+    }
+
+    #[test]
+    fn no_breaking_commits_means_no_breaking_heading() {
+        let mut s = section();
+        s.add_commit(Some("feat: add a thing"), None);
+
+        assert!(!s.section_markdown().contains("Breaking Changes"));
+    }
+
+    #[test]
+    fn configured_breaking_heading_is_not_rendered_twice() {
+        let headings = BTreeMap::from([(1, "Breaking Changes".to_string())]);
+        let mut s = Section::new(None, &headings, false, &BTreeMap::new(), false);
+        s.add_commit(Some("feat!: change a thing"), None);
+
+        assert_eq!(
+            1,
+            s.section_markdown().matches("### Breaking Changes").count()
+        );
+    }
+
+    #[test]
+    fn footer_description_is_listed_under_the_entry() {
+        let mut s = section();
+        s.add_commit(
+            Some("feat: rework"),
+            Some("BREAKING CHANGE: env vars now win\nover config files"),
+        );
+        s.add_commit(Some("fix!: change a thing"), None);
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains(" - feat: rework\n   env vars now win\n   over config files\n"),
+            "{md}"
+        );
+        assert!(md.contains(" - fix!: change a thing\n"), "{md}");
     }
 }

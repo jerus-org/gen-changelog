@@ -1325,3 +1325,178 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod end_to_end_tests {
+    //! Commits in a real repository, through `walk_repository`, to the rendered
+    //! change log: grouping, ordering, publishing and the summary line.
+    use git2::{Repository, Signature, Time};
+    use tempfile::TempDir;
+
+    use super::*;
+
+    /// A repository with an `origin` remote and one commit per message, in
+    /// order, one minute apart. A tag `vX` follows the commit whose message is
+    /// `release: X`.
+    fn repo_with_history(messages: &[&str]) -> (TempDir, Repository) {
+        let td = TempDir::new().expect("temp dir");
+        let repo = Repository::init(td.path()).expect("init repo");
+        repo.remote("origin", "https://github.com/example/project.git")
+            .expect("remote");
+
+        {
+            let tree_id = repo.index().unwrap().write_tree().unwrap();
+            let tree = repo.find_tree(tree_id).unwrap();
+            let mut parent: Option<git2::Oid> = None;
+
+            for (n, message) in messages.iter().enumerate() {
+                let when = Time::new(1_700_000_000 + 60 * n as i64, 0);
+                let sig = Signature::new("Test User", "test@example.com", &when).unwrap();
+                let parents: Vec<_> = parent
+                    .map(|p| repo.find_commit(p).unwrap())
+                    .into_iter()
+                    .collect();
+                let refs: Vec<_> = parents.iter().collect();
+                let oid = repo
+                    .commit(Some("HEAD"), &sig, &sig, message, &tree, &refs)
+                    .unwrap();
+                parent = Some(oid);
+
+                if let Some(version) = message.strip_prefix("release: ") {
+                    let obj = repo.find_object(oid, None).unwrap();
+                    repo.tag_lightweight(&format!("v{version}"), &obj, false)
+                        .unwrap();
+                }
+            }
+        }
+
+        (td, repo)
+    }
+
+    fn render(repo: &Repository, summary: bool) -> String {
+        ChangeLog::builder()
+            .with_summary_flag(summary)
+            .walk_repository(repo)
+            .expect("walk")
+            .build()
+            .to_string()
+    }
+
+    /// The text of the section whose header contains `needle`, up to the next
+    /// section.
+    fn section<'a>(md: &'a str, needle: &str) -> &'a str {
+        let start = md
+            .find(&format!("## [{needle}]"))
+            .unwrap_or_else(|| panic!("no section `{needle}` in:\n{md}"));
+        let rest = &md[start + 3..];
+        let end = rest.find("\n## [").map_or(md.len(), |e| start + 3 + e);
+        &md[start..end]
+    }
+
+    fn position(haystack: &str, needle: &str) -> usize {
+        haystack
+            .find(needle)
+            .unwrap_or_else(|| panic!("`{needle}` not in:\n{haystack}"))
+    }
+
+    #[test]
+    fn commits_are_grouped_per_release_in_heading_order() {
+        let (_td, repo) = repo_with_history(&[
+            "chore(deps): update a crate",
+            "docs: explain things",
+            "feat: add a thing",
+            "fix: mend a thing",
+            "release: 0.1.0",
+            "refactor: tidy a thing",
+            "feat: add another thing",
+        ]);
+
+        let md = render(&repo, false);
+        let unreleased = section(&md, "Unreleased");
+        let release = section(&md, "0.1.0");
+
+        assert!(position(unreleased, "### Added") < position(unreleased, "### Changed"));
+        assert!(unreleased.contains("feat: add another thing"));
+        assert!(!unreleased.contains("add a thing\n"), "{unreleased}");
+
+        let (added, fixed, security) = (
+            position(release, "### Added"),
+            position(release, "### Fixed"),
+            position(release, "### Security"),
+        );
+        assert!(added < fixed && fixed < security, "{release}");
+        assert!(release.contains(" - feat: add a thing"), "{release}");
+        assert!(
+            !release.contains("explain things"),
+            "unpublished group: {release}"
+        );
+        assert!(!release.contains("Breaking Changes"), "{release}");
+    }
+
+    #[test]
+    fn breaking_changes_head_every_release_and_do_not_leak() {
+        let (_td, repo) = repo_with_history(&[
+            "feat: add a thing",
+            "fix!: change a default",
+            "chore: drop a flag\n\nBREAKING CHANGE: the flag is gone",
+            "release: 0.1.0",
+            "feat: add another thing",
+            "docs!: remove the old guide",
+            "release: 0.2.0",
+            "fix: mend a thing",
+            "refactor(api)!: rename a method",
+        ]);
+
+        let md = render(&repo, false);
+
+        let unreleased = section(&md, "Unreleased");
+        assert!(position(unreleased, "### Breaking Changes") < position(unreleased, "### Fixed"));
+        assert!(unreleased.contains("refactor(api)!: rename a method"));
+        assert!(!unreleased.contains("### Changed"), "{unreleased}");
+
+        let second = section(&md, "0.2.0");
+        assert!(position(second, "### Breaking Changes") < position(second, "### Added"));
+        assert!(second.contains("docs!: remove the old guide"), "{second}");
+        assert!(!second.contains("change a default"), "{second}");
+
+        let first = section(&md, "0.1.0");
+        assert!(position(first, "### Breaking Changes") < position(first, "### Added"));
+        assert!(first.contains(" - fix!: change a default"), "{first}");
+        assert!(
+            first.contains(" - chore: drop a flag\n   the flag is gone\n"),
+            "{first}"
+        );
+        assert!(!first.contains("### Fixed"), "{first}");
+        assert_eq!(1, first.matches("change a default").count());
+    }
+
+    #[test]
+    fn summary_line_counts_each_group_with_breaking_changes_first() {
+        let (_td, repo) = repo_with_history(&[
+            "feat: add a thing",
+            "fix: mend a thing",
+            "fix!: change a default",
+            "chore: drop a flag\n\nBREAKING CHANGE: the flag is gone",
+            "release: 0.1.0",
+        ]);
+
+        let md = render(&repo, true);
+        let release = section(&md, "0.1.0");
+
+        assert!(
+            release.contains("Summary: Breaking Changes[2], Added[1], Fixed[1]\n"),
+            "{release}"
+        );
+        assert!(position(release, "Summary:") < position(release, "### Breaking Changes"));
+    }
+
+    #[test]
+    fn summary_line_is_unchanged_without_breaking_commits() {
+        let (_td, repo) = repo_with_history(&["feat: add a thing", "fix: mend a thing"]);
+
+        let md = render(&repo, true);
+
+        assert!(md.contains("Summary: Added[1], Fixed[1]\n"), "{md}");
+        assert!(!md.contains("Breaking Changes"), "{md}");
+    }
+}
