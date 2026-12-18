@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - deps: bump pin-project-lite to 0.2.19(pr [#327])
 - deps: lock file maintenance(pr [#333])
 - rename hyphenated workspace lint keys(pr [#336])
+- deps: update rust crate env_logger to 0.11.13(pr [#330])
 
 ## [0.1.12] - 2026-10-25
 
@@ -799,6 +800,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#333]: https://github.com/jerus-org/gen-changelog/pull/333
 [#335]: https://github.com/jerus-org/gen-changelog/pull/335
 [#336]: https://github.com/jerus-org/gen-changelog/pull/336
+[#330]: https://github.com/jerus-org/gen-changelog/pull/330
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...HEAD
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/jerus-org/gen-changelog/compare/v0.1.10...v0.1.11
