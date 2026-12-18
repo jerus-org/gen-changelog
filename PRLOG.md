@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- list breaking changes first(pr [#335])
+
 ### Changed
 
 - chore-add the verify-signatures policy(pr [#318])
@@ -792,6 +796,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#327]: https://github.com/jerus-org/gen-changelog/pull/327
 [#326]: https://github.com/jerus-org/gen-changelog/pull/326
 [#333]: https://github.com/jerus-org/gen-changelog/pull/333
+[#335]: https://github.com/jerus-org/gen-changelog/pull/335
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...HEAD
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/jerus-org/gen-changelog/compare/v0.1.10...v0.1.11
