@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - deps: update rust crate url to 2.5.9(pr [#323])
 - deps: bump pin-project-lite to 0.2.19(pr [#327])
 - deps: lock file maintenance(pr [#333])
+- rename hyphenated workspace lint keys(pr [#336])
 
 ## [0.1.12] - 2026-10-25
 
@@ -797,6 +798,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#326]: https://github.com/jerus-org/gen-changelog/pull/326
 [#333]: https://github.com/jerus-org/gen-changelog/pull/333
 [#335]: https://github.com/jerus-org/gen-changelog/pull/335
+[#336]: https://github.com/jerus-org/gen-changelog/pull/336
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...HEAD
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/jerus-org/gen-changelog/compare/v0.1.10...v0.1.11
