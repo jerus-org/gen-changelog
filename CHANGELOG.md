@@ -5,9 +5,41 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.13] - 2026-10-25
+## [0.1.14] - 2026-12-18
 
-Summary: Chore[21], Fixed[19]
+Summary: Added[1], Changed[1], Chore[24], Continuous Integration[3], Documentation[2], Fixed[17]
+
+### Added
+
+ - feat: list breaking changes first
+
+### Fixed
+
+ - fix(deps): update rust crate jiff to 1.1.1
+ - fix(deps): update rust crate rstest to 0.29.1
+ - fix(deps): update rust crate env_logger to 0.11.13
+ - fix: rename hyphenated workspace lint keys
+ - fix(deps): lock file maintenance
+ - fix(deps): bump pin-project-lite to 0.2.19
+ - fix(deps): update rust crate url to 2.5.9
+ - fix(deps): update rust crate toml to 1.2.3
+ - fix(deps): update rust crate rstest to 0.29.0
+ - fix(deps): update rust crate uuid to 1.29.3
+ - fix(deps): update rust crate log to 0.4.35
+ - fix(deps): update rust crate env_logger to 0.11.12
+ - fix(deps): update dependency toolkit to v8.1.1
+ - fix(deps): update rust crate clap to 4.6.10
+ - fix(deps): update dependency toolkit to v8.1.0
+ - fix: clear the cargo audit failures
+ - fix(deps): lock file maintenance
+
+### Changed
+
+ - refactor: use jiff not chrono for tag dates
+
+## [0.1.12] - 2026-10-25
+
+Summary: Chore[23], Fixed[19]
 
 ### Fixed
 
@@ -560,7 +592,8 @@ Summary: Added[62], Build[6], Changed[59], Chore[96], Continuous Integration[21]
 
 Summary: 
 
-[Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...HEAD
+[Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...HEAD
+[0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/jerus-org/gen-changelog/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/jerus-org/gen-changelog/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/jerus-org/gen-changelog/compare/v0.1.8...v0.1.9

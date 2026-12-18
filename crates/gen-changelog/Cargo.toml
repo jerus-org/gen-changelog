@@ -2,7 +2,7 @@
 name = "gen-changelog"
 description = """Generate a change log based on the git commits compatible
 with keep-a-changelog and using conventional commits to categorise commits."""
-version = "0.1.13"
+version = "0.1.14"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 keywords = ["keep-a-changelog", "conventional-commits", "changelog"]
@@ -69,4 +69,4 @@ pkg-fmt = "tgz"
 
 [package.metadata.binstall.signing]
 algorithm = "minisign"
-pubkey = "RWTUYhgSRfJpBRzSpdzTPczVoxVuft/zq12vTU+a4dxIIbQVFslv518x"
+pubkey = "RWRHfnLY2E4yfw38KzmNOCL5fhd0wJqMUwD1AX+PBPDY3sd2s4l6HZ7D"
