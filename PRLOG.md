@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rename hyphenated workspace lint keys(pr [#336])
 - deps: update rust crate env_logger to 0.11.13(pr [#330])
 - deps: update rust crate rstest to 0.29.1(pr [#331])
+- deps: update rust crate jiff to 1.1.1(pr [#332])
 
 ## [0.1.12] - 2026-10-25
 
@@ -803,6 +804,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#336]: https://github.com/jerus-org/gen-changelog/pull/336
 [#330]: https://github.com/jerus-org/gen-changelog/pull/330
 [#331]: https://github.com/jerus-org/gen-changelog/pull/331
+[#332]: https://github.com/jerus-org/gen-changelog/pull/332
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...HEAD
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/jerus-org/gen-changelog/compare/v0.1.10...v0.1.11
