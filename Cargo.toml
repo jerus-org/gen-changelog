@@ -36,8 +36,8 @@ trycmd = "1.2.1"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [workspace.lints.clippy]
-uninlined-format-args = "warn"
+uninlined_format_args = "warn"
 unnecessary_semicolon = "warn"
 
 [workspace.lints.rust]
-dead-code = "allow" # allow temporarily while developing initial code
+dead_code = "allow" # allow temporarily while developing initial code
