@@ -17,6 +17,9 @@ pub static CONVENTIONAL: Lazy<Regex> = lazy_regex!(
     r"^(?P<emoji>.+\s)?(?P<type>[a-z]+)(?:\((?P<scope>.+)\))?(?P<breaking>!)?: (?P<description>.*)$$"
 );
 
+/// Start of a git trailer / conventional commit footer line.
+static FOOTER_TOKEN: Lazy<Regex> = lazy_regex!(r"^[A-Za-z][A-Za-z0-9-]*(: | #)");
+
 #[derive(Debug, Default, Clone)]
 pub(crate) struct ConvCommit {
     title: String,
@@ -81,6 +84,37 @@ impl ConvCommit {
         self.kind.is_some()
     }
 
+    /// A commit is breaking if its summary carries the `!` marker or any body
+    /// line starts a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer.
+    pub(crate) fn is_breaking(&self) -> bool {
+        self.breaking
+            || self
+                .body
+                .lines()
+                .any(|l| l.starts_with("BREAKING CHANGE:") || l.starts_with("BREAKING-CHANGE:"))
+    }
+
+    /// The description of a `BREAKING CHANGE:` footer: the rest of its line and
+    /// the continuation lines up to a blank line or the next footer.
+    pub(crate) fn breaking_description(&self) -> Option<String> {
+        let mut lines = self.body.lines();
+        let first = lines.find_map(|l| {
+            l.strip_prefix("BREAKING CHANGE:")
+                .or_else(|| l.strip_prefix("BREAKING-CHANGE:"))
+        })?;
+
+        let description = std::iter::once(first.trim())
+            .chain(
+                lines
+                    .take_while(|l| !l.trim().is_empty() && !FOOTER_TOKEN.is_match(l))
+                    .map(str::trim),
+            )
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        (!description.is_empty()).then_some(description)
+    }
+
     pub(crate) fn kind(&self) -> Option<String> {
         self.kind.clone()
     }
@@ -89,11 +123,16 @@ impl ConvCommit {
         self.scope.clone()
     }
 
+    /// The summary line as written: the full `type(scope)!: description` form
+    /// for a conventional commit, the bare summary for any other.
     pub(crate) fn title_as_string(&self) -> String {
+        let Some(kind) = &self.kind else {
+            return self.title.clone();
+        };
+
         format!(
-            "{}{}{}{}: {}",
+            "{}{kind}{}{}: {}",
             self.emoji.clone().unwrap_or_default(),
-            self.kind.clone().unwrap_or_default(),
             self.scope
                 .as_ref()
                 .map_or("".to_string(), |s| format!("({s})")),
@@ -105,18 +144,7 @@ impl ConvCommit {
 
 impl std::fmt::Display for ConvCommit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{}{}{}{}: {}\n\n{}",
-            self.emoji.clone().unwrap_or_default(),
-            self.kind.clone().unwrap_or_default(),
-            self.scope
-                .as_ref()
-                .map_or("".to_string(), |s| format!("({s})")),
-            if self.breaking { "!" } else { "" },
-            self.title,
-            self.body
-        )
+        write!(f, "{}\n\n{}", self.title_as_string(), self.body)
     }
 }
 
@@ -233,5 +261,51 @@ mod tests {
 
         let commit = ConvCommit::new(Some(title), None);
         assert_eq!(expected_type, &commit.kind.unwrap());
+    }
+
+    #[rstest]
+    #[case("feat!: drop the old API", None, true)]
+    #[case(
+        "feat: drop the old API",
+        Some("BREAKING CHANGE: the old API is gone"),
+        true
+    )]
+    #[case(
+        "feat: drop the old API",
+        Some("Body text\n\nBREAKING-CHANGE: gone"),
+        true
+    )]
+    #[case("feat: add a thing", Some("Mentions BREAKING CHANGE mid-line"), false)]
+    #[case("feat: add a thing", Some("Body only"), false)]
+    #[case("not conventional", Some("BREAKING CHANGE: gone"), true)]
+    fn test_is_breaking(#[case] title: &str, #[case] body: Option<&str>, #[case] expected: bool) {
+        assert_eq!(expected, ConvCommit::new(Some(title), body).is_breaking());
+    }
+
+    #[rstest]
+    #[case(None, None)]
+    #[case(Some("Body only"), None)]
+    #[case(Some("BREAKING CHANGE: env vars now win"), Some("env vars now win"))]
+    #[case(Some("BREAKING-CHANGE: env vars now win"), Some("env vars now win"))]
+    #[case(
+        Some("Intro\n\nBREAKING CHANGE: env vars\nnow win over files\n\nRefs: #1"),
+        Some("env vars\nnow win over files")
+    )]
+    #[case(Some("BREAKING CHANGE: env vars\nReviewed-by: A"), Some("env vars"))]
+    #[case(Some("BREAKING CHANGE:"), None)]
+    fn test_breaking_description(#[case] body: Option<&str>, #[case] expected: Option<&str>) {
+        let c = ConvCommit::new(Some("feat!: x"), body);
+        assert_eq!(expected.map(String::from), c.breaking_description());
+    }
+
+    #[rstest]
+    #[case("feat: add a thing", "feat: add a thing")]
+    #[case("feat(core)!: add a thing", "feat(core)!: add a thing")]
+    #[case("✨ feat: add a thing", "✨ feat: add a thing")]
+    #[case("Drop v1 support", "Drop v1 support")]
+    fn test_title_and_display_have_no_orphaned_colon(#[case] title: &str, #[case] expected: &str) {
+        let commit = ConvCommit::new(Some(title), Some("body"));
+        assert_eq!(expected, commit.title_as_string());
+        assert_eq!(format!("{expected}\n\nbody"), commit.to_string());
     }
 }

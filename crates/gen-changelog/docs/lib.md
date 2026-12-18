@@ -133,6 +133,17 @@ The library provides sensible defaults for conventional commit types:
 
 By default, only `Added`, `Fixed`, `Changed`, and `Security` groups are published in the changelog.
 
+### Breaking Changes
+
+Readers consult a change log mainly to learn what will break when they upgrade, so breaking changes are always listed, and always first. This is built in and is not a configurable group.
+
+- **What counts as breaking** ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#specification)): a `!` immediately before the colon in the type or scope prefix (`feat(api)!: ...`), or a `BREAKING CHANGE:` footer. `BREAKING-CHANGE:` is accepted as a synonym.
+- **Where they appear**: under a `### Breaking Changes` heading at the top of the release section they were made in, ahead of every other heading. A commit listed there is not repeated under its own group.
+- **Always published**: a breaking commit is listed whatever its type, including types in groups that are not published (`docs!`, `chore!`, `ci!`), and whatever the `headings` and `publish` settings say. No configuration hides or reorders it.
+- **Description**: for a `!` commit the commit description explains the change. For a footer, the footer's description is listed indented under the entry, through any continuation lines to the next blank line or footer.
+- **Summary line**: when summary counts are on, `Breaking Changes` is counted first, and its commits are not counted again under their own group.
+- **No breaking commits**: the heading does not appear.
+
 ### Configuration File
 
 The library looks for a `gen-changelog.toml` configuration file. Example structure:
