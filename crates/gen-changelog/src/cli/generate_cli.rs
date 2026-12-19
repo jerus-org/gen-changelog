@@ -88,8 +88,7 @@ impl GenerateCli {
             .with_rust_package(rust_package)
             .with_package_name(self.package.clone())
             .with_repository_root(Some(repo_root))
-            .walk_repository(&repository)
-            .unwrap()
+            .walk_repository(&repository)?
             .update_unreleased_to_next_version(self.next_version.as_ref())
             .build();
 

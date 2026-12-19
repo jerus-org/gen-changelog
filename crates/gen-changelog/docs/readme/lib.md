@@ -157,6 +157,6 @@ fn prepare_release(version: &str) -> Result<(), Box<dyn std::error::Error>> {
 ### Requirements
 
 - Git repository with conventional commit messages
-- GitHub repository for generating comparison links
+- A GitHub remote named `origin` for comparison and release links. It may be an `https://github.com/owner/repo` URL (with or without `.git`), `git@github.com:owner/repo.git` or `ssh://git@github.com/owner/repo.git`. Without one, the change log is still written, without links.
 
 The library automatically detects GitHub repositories and generates appropriate comparison and release links in the changelog output.

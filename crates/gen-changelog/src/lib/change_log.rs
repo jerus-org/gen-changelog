@@ -21,17 +21,23 @@ use crate::{ChangeLogConfig, Error, change_log_config::DisplaySections, package:
 /// default name for the file to save the changelog.
 pub const DEFAULT_CHANGELOG_FILENAME: &str = "CHANGELOG.md";
 
-/// Regular expression pattern for matching GitHub repository URLs.
+/// Regular expression for the GitHub remote of a repository.
 ///
-/// Supports both HTTPS and SSH formats:
-/// - HTTPS: `https://github.com/owner/repo.git`
-/// - SSH: `git@github.com:owner/repo.git`
+/// Accepts the usual spellings, with or without the `.git` suffix or a trailing
+/// slash:
+/// - HTTPS or HTTP: `https://github.com/owner/repo.git`, optionally with
+///   credentials (`https://user:token@github.com/...`), which are never captured
+/// - SCP style: `git@github.com:owner/repo.git`
+/// - SSH or git URL: `ssh://git@github.com/owner/repo.git`, with an optional
+///   port, and `git://github.com/owner/repo.git`
+///
+/// Other hosts and other spellings give no links.
 ///
 /// Captures named groups:
 /// - `owner`: The repository owner/organization name must be valid GitHub owner
-/// - `repo`: The repository name
+/// - `repo`: The repository name, which may contain `.`, `_` and `-`
 static REMOTE: Lazy<Regex> = lazy_regex!(
-    r"^((https://github\.com/)|(git@github.com:))(?P<owner>[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?)/(?P<repo>[a-zA-Z0-9_][a-zA-Z0-9_-]+[a-zA-Z0-9_])\.git$"
+    r"^(?:(?:https?|git|ssh)://(?:[^/@\s]+@)?github\.com(?::\d+)?/|(?:[^/@\s:]+@)?github\.com:)(?P<owner>[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?)/(?P<repo>[a-zA-Z0-9_][a-zA-Z0-9._-]*?)(?:\.git)?/?$"
 );
 
 /// The main ChangeLog structure that represents a complete changelog document.
@@ -439,7 +445,22 @@ impl ChangeLogBuilder {
             }
         }
 
-        self.get_remote_details(repository)?;
+        // Links need a GitHub remote. Without one the change log is written
+        // without them; only a failure to read the repository is an error.
+        match self.get_remote_details(repository) {
+            Ok(()) => {}
+            Err(
+                e @ (Error::UrlNotFound
+                | Error::CapturesNotFound
+                | Error::OwnerNotFound
+                | Error::RepoNotFound),
+            ) => {
+                log::warn!("no GitHub remote for release links ({e}); links are left out");
+                self.owner.clear();
+                self.repo.clear();
+            }
+            Err(e) => return Err(e),
+        }
 
         let version_tags = self.get_version_tags(repository)?;
 
@@ -600,9 +621,16 @@ impl ChangeLogBuilder {
     /// - `Error::CapturesNotFound` - URL doesn't match GitHub format
     /// - `Error::OwnerNotFound` - Owner not captured from URL
     /// - `Error::RepoNotFound` - Repository name not captured from URL
+    ///
+    /// `walk_repository` treats these four errors as "no links" rather than as
+    /// failures.
     fn get_remote_details(&mut self, repository: &Repository) -> Result<(), Error> {
         let config = repository.config()?;
-        let url = config.get_entry("remote.origin.url")?;
+        let url = match config.get_entry("remote.origin.url") {
+            Ok(url) => url,
+            Err(e) if e.code() == git2::ErrorCode::NotFound => return Err(Error::UrlNotFound),
+            Err(e) => return Err(e.into()),
+        };
         // git2 0.21: ConfigEntry::value() returns Result<&str, Error>.
         let haystack = url.value().map_err(|_| Error::UrlNotFound)?;
 
@@ -636,6 +664,10 @@ impl ChangeLogBuilder {
     ///
     /// * `setup` - The walk setup configuration determining link type
     fn set_link(&mut self, setup: &WalkSetup) {
+        if self.owner.is_empty() || self.repo.is_empty() {
+            return;
+        }
+
         match setup {
             WalkSetup::NoReleases => {
                 let url = format!(
@@ -781,7 +813,8 @@ mod tests {
                 .captures("https://gitlab.com/user/repo.git")
                 .is_none()
         );
-        assert!(REMOTE.captures("https://github.com/user/repo").is_none()); // Missing .git
+        // The `.git` suffix is optional.
+        assert!(REMOTE.captures("https://github.com/user/repo").is_some());
     }
 
     #[test]
@@ -1339,10 +1372,19 @@ mod end_to_end_tests {
     /// order, one minute apart. A tag `vX` follows the commit whose message is
     /// `release: X`.
     fn repo_with_history(messages: &[&str]) -> (TempDir, Repository) {
+        repo_with_history_and_remote(messages, Some("https://github.com/example/project.git"))
+    }
+
+    /// As `repo_with_history`, with the `origin` URL given, or no remote.
+    fn repo_with_history_and_remote(
+        messages: &[&str],
+        remote: Option<&str>,
+    ) -> (TempDir, Repository) {
         let td = TempDir::new().expect("temp dir");
         let repo = Repository::init(td.path()).expect("init repo");
-        repo.remote("origin", "https://github.com/example/project.git")
-            .expect("remote");
+        if let Some(url) = remote {
+            repo.remote("origin", url).expect("remote");
+        }
 
         {
             let tree_id = repo.index().unwrap().write_tree().unwrap();
@@ -1548,5 +1590,91 @@ mod end_to_end_tests {
 
         assert!(md.contains("Summary: Added[1], Fixed[1]\n"), "{md}");
         assert!(!md.contains("Breaking Changes"), "{md}");
+    }
+
+    fn render_result(repo: &Repository) -> Result<String, Error> {
+        Ok(ChangeLog::builder()
+            .walk_repository(repo)?
+            .build()
+            .to_string())
+    }
+
+    /// The change log is written without comparison links when there is no
+    /// recognisable GitHub remote, instead of failing.
+    #[rstest::rstest]
+    #[case::no_remote(None)]
+    #[case::gitlab(Some("https://gitlab.com/example/project.git"))]
+    #[case::bitbucket_ssh(Some("git@bitbucket.org:example/project.git"))]
+    #[case::local_path(Some("/srv/git/project.git"))]
+    #[case::not_a_url(Some("not a url"))]
+    fn changelog_is_written_without_links_when_there_is_no_github_remote(
+        #[case] remote: Option<&str>,
+    ) {
+        let (_td, repo) = repo_with_history_and_remote(
+            &["feat: add a thing", "release: 0.1.0", "fix: mend a thing"],
+            remote,
+        );
+
+        let md = render_result(&repo).expect("no remote must not be an error");
+
+        assert!(md.contains("## [Unreleased]"), "{md}");
+        assert!(md.contains(" - fix: mend a thing"), "{md}");
+        assert!(md.contains("## [0.1.0]"), "{md}");
+        assert!(md.contains(" - feat: add a thing"), "{md}");
+        assert!(!md.contains("]: http"), "no link block expected: {md}");
+    }
+
+    /// Every common spelling of a GitHub remote produces the same links.
+    #[rstest::rstest]
+    #[case::https_with_git("https://github.com/example/project.git")]
+    #[case::https_without_git("https://github.com/example/project")]
+    #[case::https_trailing_slash("https://github.com/example/project/")]
+    #[case::scp_style("git@github.com:example/project.git")]
+    #[case::scp_style_without_git("git@github.com:example/project")]
+    #[case::ssh_url("ssh://git@github.com/example/project.git")]
+    #[case::https_with_credentials("https://x-access-token:secret@github.com/example/project.git")]
+    #[case::plain_http("http://github.com/example/project.git")]
+    #[case::git_protocol("git://github.com/example/project.git")]
+    #[case::ssh_with_port("ssh://git@github.com:22/example/project.git")]
+    #[case::ssh_without_user("ssh://github.com/example/project.git")]
+    #[case::scp_without_user("github.com:example/project.git")]
+    fn github_remote_spellings_give_the_same_links(#[case] remote: &str) {
+        let (_td, repo) =
+            repo_with_history_and_remote(&["feat: add a thing", "release: 0.1.0"], Some(remote));
+
+        let md = render_result(&repo).expect("walk");
+
+        assert!(
+            md.contains("[0.1.0]: https://github.com/example/project/releases/tag/v0.1.0"),
+            "{md}"
+        );
+        assert!(
+            !md.contains("secret"),
+            "credentials must not be echoed: {md}"
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::two_character_repo("https://github.com/ab/cd.git", "ab", "cd")]
+    #[case::one_character_repo("https://github.com/ab/c", "ab", "c")]
+    #[case::dot_in_repo("https://github.com/my-org/my.repo.git", "my-org", "my.repo")]
+    #[case::underscore_repo("git@github.com:user/repo_name.git", "user", "repo_name")]
+    #[case::repo_ending_in_git_text("https://github.com/o/widget.git.git", "o", "widget.git")]
+    fn repo_names_are_not_restricted_to_three_characters(
+        #[case] remote: &str,
+        #[case] owner: &str,
+        #[case] repo: &str,
+    ) {
+        let (_td, repo_dir) =
+            repo_with_history_and_remote(&["feat: x", "release: 0.1.0"], Some(remote));
+
+        let md = render_result(&repo_dir).expect("walk");
+
+        assert!(
+            md.contains(&format!(
+                "[0.1.0]: https://github.com/{owner}/{repo}/releases/tag/v0.1.0"
+            )),
+            "{md}"
+        );
     }
 }
