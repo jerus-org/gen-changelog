@@ -13,8 +13,15 @@
 
 use lazy_regex::{Lazy, Regex, lazy_regex};
 
+/// `[gitmoji ]type[(scope)][!]: description`.
+///
+/// The optional prefix is one or more gitmoji, each a Unicode emoji or symbol
+/// (never a letter or digit), a keycap such as `1️⃣`, or a `:shortcode:`,
+/// followed by a space. Ordinary text never counts as one, so the type is the
+/// first word and the description is everything after the first `: `. A scope
+/// cannot contain parentheses.
 pub static CONVENTIONAL: Lazy<Regex> = lazy_regex!(
-    r"^(?P<emoji>.+\s)?(?P<type>[a-z]+)(?:\((?P<scope>.+)\))?(?P<breaking>!)?: (?P<description>.*)$$"
+    r"^(?P<emoji>(?:(?:[^\x00-\x7F\p{L}\p{N}]+|[0-9#*]\x{FE0F}?\x{20E3}|:[a-z0-9_+-]+:)\s)+)?(?P<type>[a-z]+)(?:\((?P<scope>[^()]+)\))?(?P<breaking>!)?: (?P<description>.*)$"
 );
 
 /// Start of a git trailer / conventional commit footer line.
@@ -307,5 +314,124 @@ mod tests {
         let commit = ConvCommit::new(Some(title), Some("body"));
         assert_eq!(expected, commit.title_as_string());
         assert_eq!(format!("{expected}\n\nbody"), commit.to_string());
+    }
+
+    /// Everything after the first `: ` is description, and an optional gitmoji
+    /// prefix never takes part of the description for the type.
+    #[rstest]
+    #[case::colon_in_description(
+        "feat: handle colon: in text",
+        None,
+        "feat",
+        None,
+        false,
+        "handle colon: in text"
+    )]
+    #[case::type_word_in_description(
+        "fix: handle the feat: keyword",
+        None,
+        "fix",
+        None,
+        false,
+        "handle the feat: keyword"
+    )]
+    #[case::parens_in_description(
+        "fix(parser): update parse(x): result",
+        None,
+        "fix",
+        Some("parser"),
+        false,
+        "update parse(x): result"
+    )]
+    #[case::scope_then_parens(
+        "feat(a): use foo(b): extra",
+        None,
+        "feat",
+        Some("a"),
+        false,
+        "use foo(b): extra"
+    )]
+    #[case::breaking_colon(
+        "feat!: remove flag: --old is gone",
+        None,
+        "feat",
+        None,
+        true,
+        "remove flag: --old is gone"
+    )]
+    #[case::breaking_scope_colon(
+        "refactor(api)!: rename: call",
+        None,
+        "refactor",
+        Some("api"),
+        true,
+        "rename: call"
+    )]
+    #[case::unicode_emoji(
+        "✨ feat(ci): add flag",
+        Some("✨ "),
+        "feat",
+        Some("ci"),
+        false,
+        "add flag"
+    )]
+    #[case::emoji_with_selector(
+        "♻️ refactor: tidy up",
+        Some("♻️ "),
+        "refactor",
+        None,
+        false,
+        "tidy up"
+    )]
+    #[case::shortcode(
+        ":sparkles: feat: add flag",
+        Some(":sparkles: "),
+        "feat",
+        None,
+        false,
+        "add flag"
+    )]
+    #[case::emoji_breaking("💥 feat!: drop api", Some("💥 "), "feat", None, true, "drop api")]
+    #[case::emoji_and_colon("🐛 fix: handle a: b", Some("🐛 "), "fix", None, false, "handle a: b")]
+    #[case::keycap("1️⃣ feat: first", Some("1️⃣ "), "feat", None, false, "first")]
+    #[case::two_emoji(
+        "✨ 🎉 feat: first release",
+        Some("✨ 🎉 "),
+        "feat",
+        None,
+        false,
+        "first release"
+    )]
+    fn test_parse_prefix_and_description(
+        #[case] title: &str,
+        #[case] emoji: Option<&str>,
+        #[case] kind: &str,
+        #[case] scope: Option<&str>,
+        #[case] breaking: bool,
+        #[case] description: &str,
+    ) {
+        let c = ConvCommit::new(Some(title), None);
+        assert_eq!(emoji.map(String::from), c.emoji, "emoji of `{title}`");
+        assert_eq!(Some(kind.to_string()), c.kind, "kind of `{title}`");
+        assert_eq!(scope.map(String::from), c.scope, "scope of `{title}`");
+        assert_eq!(breaking, c.breaking, "breaking of `{title}`");
+        assert_eq!(description, c.title, "description of `{title}`");
+        assert_eq!(title, c.title_as_string(), "round trip of `{title}`");
+    }
+
+    /// Text that is not a Conventional Commit stays non-conventional.
+    #[rstest]
+    #[case("A plain commit")]
+    #[case("Merge branch 'x': done")]
+    #[case("feat missing colon")]
+    #[case("feat:no space after colon")]
+    #[case("Fix: capitalised is a separate issue")]
+    #[case::letters_are_not_emoji("日本語 feat: add y")]
+    #[case::digits_are_not_emoji("2024 feat: add y")]
+    #[case::nested_scope_parens("fix(foo(bar)): handle x")]
+    fn test_parse_non_conventional(#[case] title: &str) {
+        let c = ConvCommit::new(Some(title), None);
+        assert!(!c.is_conventional(), "`{title}` parsed as {:?}", c.kind);
+        assert_eq!(title, c.title_as_string());
     }
 }
