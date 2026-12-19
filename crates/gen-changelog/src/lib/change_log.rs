@@ -1491,6 +1491,56 @@ mod end_to_end_tests {
     }
 
     #[test]
+    fn commits_with_colons_in_the_description_are_not_lost() {
+        let (_td, repo) = repo_with_history(&[
+            "feat: handle colon: in text",
+            "fix(parser): update parse(x): result",
+            "fix: handle the feat: keyword",
+            "feat!: remove flag: --old is gone",
+            "✨ feat(ci): add a flag: --fast",
+            ":sparkles: feat!: drop a mode: legacy",
+            "release: 0.1.0",
+        ]);
+
+        let md = render(&repo, false);
+        let release = section(&md, "0.1.0");
+
+        let breaking = position(release, "### Breaking Changes");
+        let added = position(release, "### Added");
+        let fixed = position(release, "### Fixed");
+        assert!(breaking < added && added < fixed, "{release}");
+        assert!(
+            release[breaking..added].contains(" - :sparkles: feat!: drop a mode: legacy"),
+            "{release}"
+        );
+        assert!(
+            release.contains(" - feat!: remove flag: --old is gone"),
+            "{release}"
+        );
+        assert!(
+            release.contains(" - feat: handle colon: in text"),
+            "{release}"
+        );
+        assert!(
+            release.contains(" - ✨ feat(ci): add a flag: --fast"),
+            "{release}"
+        );
+        assert!(
+            release.contains(" - fix(parser): update parse(x): result"),
+            "{release}"
+        );
+        let added_part = &release[added..fixed];
+        assert!(
+            !added_part.contains("handle the feat: keyword"),
+            "{release}"
+        );
+        assert!(
+            release[fixed..].contains(" - fix: handle the feat: keyword"),
+            "{release}"
+        );
+    }
+
+    #[test]
     fn summary_line_is_unchanged_without_breaking_commits() {
         let (_td, repo) = repo_with_history(&["feat: add a thing", "fix: mend a thing"]);
 
