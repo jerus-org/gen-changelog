@@ -25,8 +25,8 @@ with keep-a-changelog and using conventional commits to categorise commits.
 Usage: gen-changelog [OPTIONS] [COMMAND]
 
 Commands:
-  generate  Generate changelog from git commits
-  config    Manage configuration settings
+  generate  Generate Changelog
+  config    Configuration management
   help      Print this message or the help of the given subcommand(s)
 
 Options:
@@ -48,15 +48,21 @@ gen-changelog generate [OPTIONS]
 
 ##### Options
 
-| Option                         | Description                                        | Default                 |
-| ------------------------------ | -------------------------------------------------- | ----------------------- |
-| `-n, --next-version <VERSION>` | Version number for unreleased changes              | -                       |
-| `-s, --sections <NUMBER>`      | Number of version sections to include in changelog | All                     |
-| `-c, --config-file <FILE>`     | Path to configuration file                         | -                       |
-| `-r, --repo-dir <PATH>`        | Path to git repository                             | `.` (current directory) |
-| `-d, --display-summaries`      | Show commit summaries in output                    | -                       |
-| `--add-groups <GROUPS>`        | Include additional commit type groups              | -                       |
-| `--remove-groups <GROUPS>`     | Exclude specific commit type groups                | -                       |
+| Option                              | Description                                                                                                | Default                 |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `-n, --next-version <NEXT_VERSION>` | Version number for unreleased changes                                                                      | -                       |
+| `-r, --releases <RELEASES>`         | Number of releases (level 2 headings) to include                                                           | All                     |
+| `-c, --config-file <CONFIG_FILE>`   | Path to a configuration file                                                                               | -                       |
+| `--repository-dir <REPOSITORY_DIR>` | Path to the git repository                                                                                 | `.` (current directory) |
+| `-d, --display-summaries`           | Show commit summaries in output                                                                            | -                       |
+| `--add-groups <ADD_GROUPS>`         | Include an additional commit group by name; repeat for each group                                          | -                       |
+| `--remove-groups <REMOVE_GROUPS>`   | Exclude a commit group by name; repeat for each group                                                      | -                       |
+| `-p, --package <PACKAGE>`           | Generate the change log for one package of a workspace                                                     | -                       |
+| `-S, --no-save`                     | Do not write the change log file                                                                           | -                       |
+| `-s, --show`                        | Print the change log to standard output                                                                    | -                       |
+| `--name <NAME>`                     | Name of the change log file                                                                                | `CHANGELOG.md`          |
+| `--include-merge-commits`           | Include merge commits in the change log                                                                    | -                       |
+| `--include-unrecognised-commits`    | List commits with an unrecognised type, and commits that are not conventional commits, under Miscellaneous | -                       |
 
 ##### Examples
 
@@ -72,7 +78,7 @@ gen-changelog generate --next-version "2.1.0"
 
 Limit to the last 3 releases and show commit summaries:
 ```bash
-gen-changelog generate --sections 3 --display-summaries
+gen-changelog generate --releases 3 --display-summaries
 ```
 
 #### `config` - Configuration Management
