@@ -14,7 +14,7 @@ pub(crate) struct GenerateCli {
     /// The number of level 2 headings (releases) to show in the changelog
     #[arg(short, long)]
     releases: Option<u8>,
-    /// The number of level 2 headings to show in the changelog
+    /// Path to a configuration file
     #[arg(short, long)]
     config_file: Option<String>,
     /// Path to the repository
