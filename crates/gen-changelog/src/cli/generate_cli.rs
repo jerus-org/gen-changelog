@@ -44,6 +44,10 @@ pub(crate) struct GenerateCli {
     /// include merge commits in the changelog
     #[arg(long)]
     include_merge_commits: bool,
+    /// list commits with an unrecognised type, and commits that are not
+    /// conventional commits, under Miscellaneous
+    #[arg(long)]
+    include_unrecognised_commits: bool,
 }
 
 impl GenerateCli {
@@ -92,6 +96,13 @@ impl GenerateCli {
             .update_unreleased_to_next_version(self.next_version.as_ref())
             .build();
 
+        let unlisted = change_log.unlisted_commits();
+        if unlisted > 0 {
+            eprintln!(
+                "note: {unlisted} commit(s) left out of the change log because their type is not recognised or they are not conventional commits; list them with --include-unrecognised-commits or `include-unrecognised-commits = true` in the configuration"
+            );
+        }
+
         if !self.no_save {
             // Propagate save failures instead of silently exiting 0 (issue #284).
             change_log.save(&self.name)?;
@@ -115,6 +126,9 @@ impl GenerateCli {
         config.add_commit_groups(&self.add_groups);
         config.remove_commit_groups(&self.remove_groups);
         config.set_include_merge_commits(self.include_merge_commits);
+        if self.include_unrecognised_commits {
+            config.set_include_unrecognised_commits(true);
+        }
 
         log::debug!("{config:#?}");
         Ok(config)

@@ -95,6 +95,17 @@ impl ChangeLog {
         ChangeLogBuilder::new()
     }
 
+    /// The number of commits left out of the change log because their type is
+    /// not recognised, or because they are not conventional commits.
+    ///
+    /// Always zero when unrecognised commits are listed (see
+    /// [`ChangeLogBuilder::with_include_unrecognised_commits`]). Commits in
+    /// groups that are recognised but not published, such as `chore`, are not
+    /// counted: leaving those out is the configured behaviour.
+    pub fn unlisted_commits(&self) -> usize {
+        self.sections.iter().map(Section::unlisted_commits).sum()
+    }
+
     /// Writes the changelog to a file named "CHANGELOG.md" in the current
     /// directory.
     ///
@@ -189,6 +200,8 @@ pub struct ChangeLogBuilder {
     summary_flag: bool,
     /// Whether to include merge commits
     include_merge_commits: bool,
+    /// Whether to list unrecognised and non-conventional commits
+    include_unrecognised_commits: bool,
     /// Reference links
     links: Vec<Link>,
     /// Configuration for changelog generation
@@ -233,6 +246,7 @@ impl ChangeLogBuilder {
             sections: Vec::default(),
             summary_flag: bool::default(),
             include_merge_commits: bool::default(),
+            include_unrecognised_commits: bool::default(),
             config: ChangeLogConfig::default(),
             package_name: None,
             repository_root: None,
@@ -298,6 +312,7 @@ impl ChangeLogBuilder {
     /// ```
     pub fn with_config(&mut self, config: ChangeLogConfig) -> &mut Self {
         self.include_merge_commits = config.include_merge_commits();
+        self.include_unrecognised_commits = config.include_unrecognised_commits();
         self.config = config;
         log::trace!("current config: {:?}", self.config);
         self
@@ -396,6 +411,15 @@ impl ChangeLogBuilder {
         self
     }
 
+    /// Sets whether commits with an unrecognised type, and commits that are not
+    /// conventional commits, are listed under `Miscellaneous`.
+    ///
+    /// They are left out by default; see [`ChangeLog::unlisted_commits`].
+    pub fn with_include_unrecognised_commits(&mut self, value: bool) -> &mut Self {
+        self.include_unrecognised_commits = value;
+        self
+    }
+
     /// Analyses a Git repository to populate changelog sections and links.
     ///
     /// This method performs the core changelog generation logic:
@@ -480,6 +504,7 @@ impl ChangeLogBuilder {
             self.summary_flag,
             &groups_mapping,
             self.include_merge_commits,
+            self.include_unrecognised_commits,
         );
 
         // Case where no release has been made - no version tags
@@ -522,6 +547,7 @@ impl ChangeLogBuilder {
                     self.summary_flag,
                     &groups_mapping,
                     self.include_merge_commits,
+                    self.include_unrecognised_commits,
                 );
 
                 let next_tag = peekable_tags.peek();
@@ -1530,6 +1556,133 @@ mod end_to_end_tests {
             "{release}"
         );
         assert!(position(release, "Summary:") < position(release, "### Breaking Changes"));
+    }
+
+    /// The `release:` marker commit has an unrecognised type too, so there are
+    /// four commits to list or leave out.
+    const UNRECOGNISED: [&str; 5] = [
+        "feat: add a thing",
+        "wip: tidy whitespace",
+        "hotfix: speed up parsing",
+        "A plain non-conventional commit",
+        "release: 0.1.0",
+    ];
+
+    /// Commits with an unrecognised type, and non-conventional commits, are
+    /// left out by default and counted so the omission can be reported.
+    #[test]
+    fn unrecognised_commits_are_left_out_and_counted_by_default() {
+        let (_td, repo) = repo_with_history(&UNRECOGNISED);
+
+        let change_log = ChangeLog::builder()
+            .walk_repository(&repo)
+            .expect("walk")
+            .build();
+        let md = change_log.to_string();
+        let release = section(&md, "0.1.0");
+
+        assert!(release.contains("add a thing"), "{release}");
+        assert!(!release.contains("tidy whitespace"), "{release}");
+        assert!(!release.contains("plain non-conventional"), "{release}");
+        assert!(!release.contains("### Miscellaneous"), "{release}");
+        assert_eq!(4, change_log.unlisted_commits());
+    }
+
+    /// With the option on they are listed last, under Miscellaneous, and
+    /// counted in the summary.
+    #[test]
+    fn unrecognised_commits_are_listed_under_miscellaneous_when_asked() {
+        let (_td, repo) = repo_with_history(&UNRECOGNISED);
+
+        let change_log = ChangeLog::builder()
+            .with_summary_flag(true)
+            .with_include_unrecognised_commits(true)
+            .walk_repository(&repo)
+            .expect("walk")
+            .build();
+        let md = change_log.to_string();
+        let release = section(&md, "0.1.0");
+
+        let added = position(release, "### Added");
+        let misc = position(release, "### Miscellaneous");
+        assert!(added < misc, "{release}");
+        for listed in [
+            " - wip: tidy whitespace",
+            " - hotfix: speed up parsing",
+            " - A plain non-conventional commit",
+            " - release: 0.1.0",
+        ] {
+            assert!(release[misc..].contains(listed), "{release}");
+        }
+        assert!(
+            release.contains("Summary: Added[1], Miscellaneous[4]"),
+            "{release}"
+        );
+        assert_eq!(0, change_log.unlisted_commits());
+    }
+
+    /// A breaking commit is still listed under Breaking Changes, not
+    /// Miscellaneous, whatever its type.
+    #[test]
+    fn unrecognised_breaking_commits_stay_under_breaking_changes() {
+        let (_td, repo) = repo_with_history(&["wip!: drop the old look", "release: 0.1.0"]);
+
+        let md = ChangeLog::builder()
+            .with_include_unrecognised_commits(true)
+            .walk_repository(&repo)
+            .expect("walk")
+            .build()
+            .to_string();
+        let release = section(&md, "0.1.0");
+
+        let breaking = position(release, "### Breaking Changes");
+        let misc = position(release, "### Miscellaneous");
+        assert!(
+            release[breaking..misc].contains(" - wip!: drop the old look"),
+            "{release}"
+        );
+        assert!(!release[misc..].contains("drop the old look"), "{release}");
+    }
+
+    /// `perf` is published by default. `style` and `revert` have default groups
+    /// too: they are not reported as left out, and appear when published.
+    #[test]
+    fn perf_is_published_and_style_and_revert_are_recognised() {
+        let (_td, repo) = repo_with_history(&[
+            "feat: add a thing",
+            "perf: speed up parsing",
+            "style: tidy whitespace",
+            "revert: undo the thing",
+            "release: 0.1.0",
+        ]);
+
+        let change_log = ChangeLog::builder()
+            .walk_repository(&repo)
+            .expect("walk")
+            .build();
+        let md = change_log.to_string();
+        let release = section(&md, "0.1.0");
+        let added = position(release, "### Added");
+        let performance = position(release, "### Performance");
+        assert!(added < performance, "{release}");
+        assert!(release.contains(" - perf: speed up parsing"), "{release}");
+        assert!(!release.contains("tidy whitespace"), "{release}");
+        assert!(!release.contains("undo the thing"), "{release}");
+        // Only the `release:` marker commit is unrecognised.
+        assert_eq!(1, change_log.unlisted_commits());
+
+        let mut config = ChangeLogConfig::default();
+        config.add_commit_groups(&["style".to_string(), "reverted".to_string()]);
+        let md = ChangeLog::builder()
+            .with_config(config)
+            .walk_repository(&repo)
+            .expect("walk")
+            .build()
+            .to_string();
+        let release = section(&md, "0.1.0");
+        assert!(release.contains(" - style: tidy whitespace"), "{release}");
+        assert!(release.contains("### Reverted"), "{release}");
+        assert!(release.contains(" - revert: undo the thing"), "{release}");
     }
 
     #[test]

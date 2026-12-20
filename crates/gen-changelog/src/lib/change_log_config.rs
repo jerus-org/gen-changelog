@@ -21,7 +21,7 @@ use crate::Error;
 
 /// Default groups configuration with their conventional commit types and
 /// publish flags
-const DEFAULT_GROUPS: [(&str, &[&str; 2], bool); 12] = [
+const DEFAULT_GROUPS: [(&str, &[&str; 2], bool); 15] = [
     ("Added", &["feat", "feat"], true),
     ("Fixed", &["fix", "fix"], true),
     ("Changed", &["refactor", "refactor"], true),
@@ -33,6 +33,9 @@ const DEFAULT_GROUPS: [(&str, &[&str; 2], bool); 12] = [
     ("Testing", &["test", "test"], false),
     ("Deprecated", &["deprecated", "deprecated"], false),
     ("Removed", &["removed", "removed"], false),
+    ("Performance", &["perf", "perf"], true),
+    ("Style", &["style", "style"], false),
+    ("Reverted", &["revert", "revert"], false),
     ("Miscellaneous", &["misc", "misc"], false),
 ];
 
@@ -80,6 +83,12 @@ const INCLUDE_MERGE_COMMITS_COMMENT: &str = r#"# Controls whether merge commits 
 # Merge commits (commits with two or more parents) are excluded by default
 # because they typically duplicate their constituent commits.
 # Set to true to include merge commits in the generated changelog.
+"#;
+
+/// Documentation comment for include-unrecognised-commits in generated TOML
+const INCLUDE_UNRECOGNISED_COMMITS_COMMENT: &str = r#"# Controls whether commits with an unrecognised type (one that no group lists
+# in cc-types, for example `wip:`), and commits that are not conventional commits, are listed.
+# They are left out by default. Set to true to list them under Miscellaneous.
 "#;
 
 /// Configures how many changelog sections to display in the generated output.
@@ -203,6 +212,12 @@ pub struct ChangeLogConfig {
     /// because they typically duplicate their constituent commits.
     include_merge_commits: bool,
 
+    /// Controls whether commits with an unrecognised type, and commits that are
+    /// not conventional commits, are listed under `Miscellaneous`.
+    ///
+    /// They are left out by default.
+    include_unrecognised_commits: bool,
+
     /// Pattern used to identify Git tags as release tags.
     ///
     /// This field is not serialized to/from configuration files and uses
@@ -216,9 +231,9 @@ impl Default for ChangeLogConfig {
     /// groups.
     ///
     /// The default configuration includes:
-    /// - 12 predefined groups for common conventional commit types
-    /// - Only "Added", "Fixed", "Changed", and "Security" groups are published
-    ///   by default
+    /// - 15 predefined groups for common conventional commit types
+    /// - Only "Added", "Fixed", "Changed", "Performance", and "Security" groups
+    ///   are published by default
     /// - Display all sections
     /// - Use "v" prefix for release tag identification
     fn default() -> Self {
@@ -249,6 +264,7 @@ impl Default for ChangeLogConfig {
         headings.add_heading("Added");
         headings.add_heading("Fixed");
         headings.add_heading("Changed");
+        headings.add_heading("Performance");
         headings.add_heading("Security");
 
         log::trace!("default headings to publish {headings:?}");
@@ -260,6 +276,7 @@ impl Default for ChangeLogConfig {
             headings,
             display_sections: DisplaySections::default(),
             include_merge_commits: false,
+            include_unrecognised_commits: false,
             release_pattern,
         }
     }
@@ -429,6 +446,9 @@ impl ChangeLogConfig {
         }
         if let Some(idx) = toml_string.find("include-merge-commits") {
             toml_string.insert_str(idx, INCLUDE_MERGE_COMMITS_COMMENT)
+        }
+        if let Some(idx) = toml_string.find("include-unrecognised-commits") {
+            toml_string.insert_str(idx, INCLUDE_UNRECOGNISED_COMMITS_COMMENT)
         }
 
         if let Some(f) = file {
@@ -661,6 +681,25 @@ impl ChangeLogConfig {
     /// because they typically duplicate their constituent commits.
     pub fn include_merge_commits(&self) -> bool {
         self.include_merge_commits
+    }
+
+    /// Returns whether commits with an unrecognised type, and commits that are
+    /// not conventional commits, are listed under `Miscellaneous`.
+    ///
+    /// They are left out by default.
+    pub fn include_unrecognised_commits(&self) -> bool {
+        self.include_unrecognised_commits
+    }
+
+    /// Sets whether commits with an unrecognised type, and commits that are not
+    /// conventional commits, are listed under `Miscellaneous`.
+    pub fn set_include_unrecognised_commits(&mut self, value: bool) -> &mut Self {
+        self.include_unrecognised_commits = value;
+        log::debug!(
+            "Include unrecognised commits: `{}`",
+            self.include_unrecognised_commits
+        );
+        self
     }
 
     /// Sets whether merge commits should be included in the changelog.
@@ -1168,6 +1207,26 @@ cc-types = ["custom"]
     }
 
     #[test]
+    fn test_include_unrecognised_commits() {
+        let mut config = ChangeLogConfig::default();
+        assert!(!config.include_unrecognised_commits());
+
+        config.set_include_unrecognised_commits(true);
+        let toml_string = toml::to_string(&config).expect("Failed to serialize");
+        assert!(toml_string.contains("include-unrecognised-commits = true"));
+        let deserialized: ChangeLogConfig =
+            toml::from_str(&toml_string).expect("Failed to deserialize");
+        assert!(deserialized.include_unrecognised_commits());
+
+        // A file written before the option existed leaves it off.
+        let old = toml::to_string(&ChangeLogConfig::default())
+            .unwrap()
+            .replace("include-unrecognised-commits = false\n", "");
+        let config: ChangeLogConfig = toml::from_str(&old).expect("Failed to deserialize");
+        assert!(!config.include_unrecognised_commits());
+    }
+
+    #[test]
     fn test_include_merge_commits_missing_from_toml() {
         // Existing config files without include-merge-commits should default to false
         let toml_content = r#"
@@ -1182,6 +1241,35 @@ cc-types = ["feat"]
 
         let config: ChangeLogConfig = toml::from_str(toml_content).expect("Failed to deserialize");
         assert!(!config.include_merge_commits());
+    }
+
+    /// Every type named by the Conventional Commits specification (the Angular
+    /// convention it points to), `@commitlint/config-conventional`, and Keep a
+    /// Changelog's change types has a default group.
+    #[test]
+    fn test_default_groups_cover_the_standard_types() {
+        let mapping = ChangeLogConfig::default().groups_mapping();
+        for kind in [
+            "feat",
+            "fix",
+            "build",
+            "chore",
+            "ci",
+            "docs",
+            "style",
+            "refactor",
+            "perf",
+            "test",
+            "revert",
+            "deprecated",
+            "removed",
+            "security",
+        ] {
+            assert!(mapping.contains_key(kind), "no default group for `{kind}`");
+        }
+        assert_eq!(Some(&"Performance".to_string()), mapping.get("perf"));
+        assert_eq!(Some(&"Style".to_string()), mapping.get("style"));
+        assert_eq!(Some(&"Reverted".to_string()), mapping.get("revert"));
     }
 
     #[test]

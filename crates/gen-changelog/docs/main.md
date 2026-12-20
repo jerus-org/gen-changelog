@@ -127,15 +127,24 @@ gen-changelog config --save
 
 ### Conventional Commit Support
 
-gen-changelog recognizes standard conventional commit types:
+gen-changelog recognizes the types named by the Conventional Commits specification, `@commitlint/config-conventional` and Keep a Changelog, each with a default group:
 
-- **feat**: New features
-- **fix**: Bug fixes  
-- **docs**: Documentation changes
-- **style**: Code style changes
-- **refactor**: Code refactoring
-- **test**: Test additions or changes
-- **chore**: Maintenance tasks
+- **feat**: New features (`Added`)
+- **fix**: Bug fixes (`Fixed`)
+- **refactor**: Code refactoring (`Changed`)
+- **security**, **dependency**: Security fixes and dependency updates (`Security`)
+- **perf**: Performance improvements (`Performance`, published by default)
+- **style**: Code style changes (`Style`)
+- **revert**: Reverted changes (`Reverted`)
+- **docs**, **doc**: Documentation changes (`Documentation`)
+- **test**: Test additions or changes (`Testing`)
+- **build**: Build system changes (`Build`)
+- **ci**: Continuous integration changes (`Continuous Integration`)
+- **chore**: Maintenance tasks (`Chore`)
+- **deprecated**, **removed**: Deprecations and removals (`Deprecated`, `Removed`)
+- **misc**: Anything else (`Miscellaneous`)
+
+Types are case-insensitive. Only `Added`, `Fixed`, `Changed`, `Performance` and `Security` are published by default; publish another group to list its commits (`--add-groups` takes the group name, for example `--add-groups reverted`, not the commit type), or add a group of your own for a type that is not listed here. Commits whose type no group lists are left out unless `include-unrecognised-commits` is set.
 
 ### Logging
 
