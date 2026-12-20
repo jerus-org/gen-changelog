@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - refactor-remove dead code and warn on new(pr [#366])
+- docs(cli)-match the CLI reference to the binary(pr [#373])
 
 ### Fixed
 
@@ -830,6 +831,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#366]: https://github.com/jerus-org/gen-changelog/pull/366
 [#368]: https://github.com/jerus-org/gen-changelog/pull/368
 [#370]: https://github.com/jerus-org/gen-changelog/pull/370
+[#373]: https://github.com/jerus-org/gen-changelog/pull/373
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...HEAD
 [0.1.13]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
