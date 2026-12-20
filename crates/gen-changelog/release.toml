@@ -2,6 +2,9 @@ pre-release-commit-message = "chore: Release gen-changelog v{{version}}"
 tag-message = "{{tag_name}}"
 tag-name = "gen-changelog-v{{version}}"
 pre-release-hook = ["./release-hook.sh"]
+# The README is rebuilt from `docs/` by the release hook, after the
+# replacements, so the replacements update the sources, not the README.
 pre-release-replacements = [
-    { file = "README.md", search = "gen-changelog = \"\\d+\\.\\d+\\.\\d+\"", replace = "gen-changelog = \"{{version}}\"", min = 0 },
+    { file = "docs/lib.md", search = "gen-changelog = \"\\d+\\.\\d+\\.\\d+\"", replace = "gen-changelog = \"{{version}}\"", exactly = 1 },
+    { file = "docs/readme/lib.md", search = "gen-changelog = \"\\d+\\.\\d+\\.\\d+\"", replace = "gen-changelog = \"{{version}}\"", exactly = 1 },
 ]

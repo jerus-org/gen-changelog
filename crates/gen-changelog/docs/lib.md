@@ -27,7 +27,7 @@ The main struct for generating and managing changelog documents.
 
 Use the builder pattern to create a changelog:
 
-```rust,ignore
+```rust,no_run
 
 use gen_changelog::{ChangeLog, ChangeLogConfig, Error};
 use git2::Repository;
@@ -50,7 +50,7 @@ fn main() -> Result<(), Error> {
 ##### Methods
 
 - `builder()` - Creates a new `ChangeLogBuilder` instance
-- `save()` - Writes the changelog to `CHANGELOG.md` in the current directory
+- `save(name: &str)` - Writes the changelog to the named file, for example `"CHANGELOG.md"`
 
 #### ChangeLogBuilder
 
@@ -71,7 +71,7 @@ Configuration struct that controls how the changelog is generated and formatted.
 
 ##### Creating Configuration
 
-```rust, ignore
+```rust,no_run
 use gen_changelog::{ChangeLogConfig, Error};
 
 fn main() -> Result<(), Error> {
@@ -157,15 +157,17 @@ Readers consult a change log mainly to learn what will break when they upgrade, 
 The library looks for a `gen-changelog.toml` configuration file. Example structure:
 
 ```toml
-## Controls the number of changelog sections to display.
+## Controls the number of changelog sections to display: "all", "one" or a
+## number of sections, for example 3.
 display-sections = "all"
 
-## Defines the display order of groups in the changelog.
+## Defines the display order of groups in the changelog: each published group
+## and its position, lowest first.
 [headings]
-1 = "Added"
-2 = "Fixed"
-3 = "Changed"
-4 = "Security"
+Added = 1
+Fixed = 2
+Changed = 3
+Security = 4
 
 ## Group tables define the third-level headings used to organize commits.
 [groups.Added]
