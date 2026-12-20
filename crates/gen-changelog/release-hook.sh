@@ -26,11 +26,37 @@ cat docs/readme/tail.md >> README.md
 
 echo "Rebuilt README.md from docs components"
 
-# Generate CHANGELOG.md
+# Generate CHANGELOG.md. Remove any file left by an earlier attempt, so that
+# the checks below see only what this run wrote.
+rm -f "${NAME}"
 gen-changelog generate \
+    --package "${PACKAGE}" \
     --display-summaries \
     --name "${NAME}" \
     --repository-dir "${REPO_DIR}" \
     --next-version "${VERSION}"
 
 echo "Generated ${NAME} for ${PACKAGE}@${VERSION}"
+
+# Fail the release, before it is committed or tagged, if the generated file is
+# not the one to ship: missing, without the new version, or with a version
+# heading that appears twice. The duplicate check covers the whole file, so a
+# repeated heading in older history also blocks the release until it is fixed.
+if [[ ! -s "${NAME}" ]]; then
+    echo "Error: ${NAME} was not written" >&2
+    exit 1
+fi
+
+if ! grep -q -F "## [${VERSION}]" "${NAME}"; then
+    echo "Error: ${NAME} has no section for ${VERSION}" >&2
+    exit 1
+fi
+
+duplicates="$(sed -n 's/^## \[\([^]]*\)\].*/\1/p' "${NAME}" | sort | uniq -d)"
+if [[ -n "${duplicates}" ]]; then
+    echo "Error: ${NAME} has duplicate version headings:" >&2
+    echo "${duplicates}" >&2
+    exit 1
+fi
+
+echo "Checked ${NAME}: ${VERSION} present, no duplicate headings"

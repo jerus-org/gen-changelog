@@ -1,0 +1,221 @@
+//! The release hook writes the crate's own change log, from the crate's tags.
+//!
+//! The hook is run by `cargo release` from the crate directory of a workspace;
+//! the crate's `CHANGELOG.md` is shipped in the published package.
+
+#![cfg(unix)]
+
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
+
+use git2::{Repository, Signature, Time};
+use tempfile::TempDir;
+
+const CRATE: &str = "gen-changelog";
+
+fn write(path: &Path, text: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// A workspace holding one crate, with a workspace tag (`v0.1.0`) and a crate
+/// tag (`gen-changelog-v0.1.0`) on different commits, and one commit after.
+fn workspace() -> TempDir {
+    let td = TempDir::new().expect("temp dir");
+    let root = td.path();
+    write(
+        &root.join("Cargo.toml"),
+        &format!("[workspace]\nmembers = [\"crates/{CRATE}\"]\nresolver = \"2\"\n"),
+    );
+    write(
+        &root.join(format!("crates/{CRATE}/Cargo.toml")),
+        &format!("[package]\nname = \"{CRATE}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+    );
+    write(&root.join(format!("crates/{CRATE}/src/lib.rs")), "\n");
+    for doc in [
+        "docs/readme/head.md",
+        "docs/readme/lib.md",
+        "docs/main.md",
+        "docs/readme/tail.md",
+    ] {
+        write(&root.join(format!("crates/{CRATE}/{doc}")), "text\n");
+    }
+
+    let repo = Repository::init(root).expect("init");
+    repo.remote("origin", "https://github.com/example/project.git")
+        .expect("remote");
+    let mut index = repo.index().unwrap();
+    index
+        .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
+        .unwrap();
+    index.write().unwrap();
+    let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+
+    let mut parent: Option<git2::Oid> = None;
+    for (n, (message, tag)) in [
+        ("feat: first", Some(format!("{CRATE}-v0.1.0"))),
+        ("fix: shadow release", Some("v0.1.0".to_string())),
+        ("feat: after the release", None),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let sig = Signature::new(
+            "Test User",
+            "test@example.com",
+            &Time::new(1_700_000_000 + 86_400 * n as i64, 0),
+        )
+        .unwrap();
+        let parents: Vec<_> = parent
+            .map(|p| repo.find_commit(p).unwrap())
+            .into_iter()
+            .collect();
+        let refs: Vec<_> = parents.iter().collect();
+        let oid = repo
+            .commit(Some("HEAD"), &sig, &sig, message, &tree, &refs)
+            .unwrap();
+        parent = Some(oid);
+        if let Some(name) = tag {
+            let obj = repo.find_object(oid, None).unwrap();
+            repo.tag(name, &obj, &sig, name, false).unwrap();
+        }
+    }
+    td
+}
+
+/// Run the real hook from the crate directory, with `bin_dir` first on `PATH`
+/// so that it finds the `gen-changelog` that directory holds.
+fn run_hook(td: &TempDir, bin_dir: &Path) -> Output {
+    let hook = Path::new(env!("CARGO_MANIFEST_DIR")).join("release-hook.sh");
+    let path = format!("{}:{}", bin_dir.display(), std::env::var("PATH").unwrap());
+    Command::new("bash")
+        .arg(&hook)
+        .current_dir(td.path().join(format!("crates/{CRATE}")))
+        .env("PATH", path)
+        .env("NEW_VERSION", "0.2.0")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .expect("run the hook")
+}
+
+/// A directory holding a `gen-changelog` that records its arguments in `args`
+/// and, when `body` is given, writes it to the file named by `--name`.
+fn stub_generator(body: Option<&str>) -> (TempDir, PathBuf) {
+    let dir = TempDir::new().expect("temp dir");
+    let script = dir.path().join("gen-changelog");
+    let write_body = body
+        .map(|b| format!("cat > \"$name\" <<'EOF'\n{b}\nEOF\n"))
+        .unwrap_or_default();
+    let text = format!(
+        "#!/bin/bash\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/args\"\nwhile [ $# -gt 0 ]; do\n  [ \"$1\" = --name ] && name=\"$2\"\n  shift\ndone\n{write_body}"
+    );
+    fs::write(&script, text).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = dir.path().to_path_buf();
+    (dir, path)
+}
+
+/// The hook must ask for the crate's own change log, not the workspace's.
+fn assert_asked_for_the_package(bin_dir: &Path) {
+    let args = fs::read_to_string(bin_dir.join("args")).expect("the stub was not run");
+    let lines: Vec<_> = args.lines().collect();
+    assert!(
+        lines.windows(2).any(|w| w == ["--package", CRATE]),
+        "the hook did not pass --package {CRATE}: {args}"
+    );
+}
+
+#[test]
+fn the_hook_writes_the_crate_change_log_from_the_crate_tags() {
+    let td = workspace();
+    let crate_dir = td.path().join(format!("crates/{CRATE}"));
+    let bin_dir = Path::new(env!("CARGO_BIN_EXE_gen-changelog"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "hook failed: {stderr}");
+
+    let crate_log = fs::read_to_string(crate_dir.join("CHANGELOG.md"))
+        .unwrap_or_else(|e| panic!("the crate CHANGELOG.md was not written ({e}): {stderr}"));
+    assert!(crate_log.contains("## [0.2.0]"), "{crate_log}");
+    assert_eq!(
+        1,
+        crate_log.matches("## [0.1.0]").count(),
+        "the workspace tag must not add a second 0.1.0: {crate_log}"
+    );
+    assert!(
+        crate_log.contains(&format!("{CRATE}-v0.1.0...HEAD"))
+            || crate_log.contains(&format!("releases/tag/{CRATE}-v0.1.0")),
+        "links do not name the crate tag: {crate_log}"
+    );
+    assert!(
+        !td.path().join("CHANGELOG.md").exists(),
+        "the hook wrote a CHANGELOG.md at the workspace root"
+    );
+}
+
+#[test]
+fn the_hook_fails_the_release_when_a_version_heading_is_duplicated() {
+    let td = workspace();
+    let (_keep, bin_dir) = stub_generator(Some(
+        "# Changelog\n\n## [0.2.0] - 2026-01-02\n\n## [0.1.0] - 2026-01-01\n\n## [0.1.0] - 2025-12-01",
+    ));
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "a duplicated heading passed: {stderr}"
+    );
+    assert!(
+        stderr.contains("Error: CHANGELOG.md has duplicate version headings"),
+        "{stderr}"
+    );
+    assert_asked_for_the_package(&bin_dir);
+}
+
+#[test]
+fn the_hook_fails_the_release_when_the_new_version_is_missing() {
+    let td = workspace();
+    let (_keep, bin_dir) = stub_generator(Some("# Changelog\n\n## [0.1.0] - 2026-01-01"));
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "a missing new version passed: {stderr}"
+    );
+    assert!(
+        stderr.contains("Error: CHANGELOG.md has no section for 0.2.0"),
+        "{stderr}"
+    );
+    assert_asked_for_the_package(&bin_dir);
+}
+
+#[test]
+fn the_hook_fails_the_release_when_no_change_log_is_written() {
+    let td = workspace();
+    // A file left by an earlier, aborted attempt must not satisfy the check.
+    write(
+        &td.path().join(format!("crates/{CRATE}/CHANGELOG.md")),
+        "# Changelog\n\n## [0.2.0] - 2026-01-02\n",
+    );
+    let (_keep, bin_dir) = stub_generator(None);
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "a missing file passed: {stderr}");
+    assert!(
+        stderr.contains("Error: CHANGELOG.md was not written"),
+        "{stderr}"
+    );
+    assert_asked_for_the_package(&bin_dir);
+}
