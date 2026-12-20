@@ -44,10 +44,6 @@ impl Header {
             paragraphs,
         }
     }
-
-    pub(crate) fn set_metadata(&mut self, value: &str) {
-        self.metadata = value.to_string();
-    }
 }
 
 impl Display for Header {

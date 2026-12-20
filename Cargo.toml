@@ -40,4 +40,4 @@ uninlined_format_args = "warn"
 unnecessary_semicolon = "warn"
 
 [workspace.lints.rust]
-dead_code = "allow" # allow temporarily while developing initial code
+dead_code = "warn"

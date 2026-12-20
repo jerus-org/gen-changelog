@@ -66,11 +66,6 @@ impl Group {
     }
 }
 
-pub enum GroupBuilderError {
-    NoNameSet,
-    NoAssociatedTypes,
-}
-
 // states for the `name` field
 #[derive(Debug, Clone)]
 pub struct Name(String);

@@ -3,8 +3,6 @@ use std::collections::BTreeMap;
 pub(crate) trait HeadingMgmt {
     fn add_heading(&mut self, heading: &str) -> &mut Self;
     fn remove_heading(&mut self, heading: &str) -> &mut Self;
-    fn add_miscellaneous(&mut self) -> &mut Self;
-    fn remove_miscellaneous(&mut self) -> &mut Self;
     fn contains(&self, heading: &str) -> bool;
 }
 
@@ -41,19 +39,6 @@ impl HeadingMgmt for BTreeMap<u8, String> {
         self
     }
 
-    fn add_miscellaneous(&mut self) -> &mut Self {
-        if self.iter().any(|g| g.1 == "Miscellaneous") {
-            self
-        } else {
-            self.add_heading("Miscellaneous");
-            self
-        }
-    }
-
-    fn remove_miscellaneous(&mut self) -> &mut Self {
-        self.remove_heading("Miscellaneous")
-    }
-
     fn contains(&self, heading: &str) -> bool {
         self.iter().any(|e| e.1 == heading)
     }
@@ -80,25 +65,6 @@ mod tests {
         let last = headings.last_entry().unwrap();
         let last = last.get();
         assert_eq!(last, &"Miscellaneous".to_string());
-    }
-
-    #[test]
-    fn test_add_and_remove_miscellaneous() {
-        let mut headings = BTreeMap::new();
-        headings.add_heading("added");
-        assert!(headings.first_entry().is_some());
-        headings.add_miscellaneous();
-        assert_eq!(headings.len(), 2);
-        assert!(headings.last_entry().is_some());
-        let last = headings.last_entry().unwrap();
-        let last = last.get();
-        assert_eq!(last, &"Miscellaneous".to_string());
-        headings.remove_miscellaneous();
-        assert_eq!(headings.len(), 1);
-        assert!(headings.last_entry().is_some());
-        let last = headings.last_entry().unwrap();
-        let last = last.get();
-        assert_ne!(last, &"Miscellaneous".to_string());
     }
 
     #[test]

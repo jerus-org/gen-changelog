@@ -4,7 +4,6 @@ use git2::{ObjectType, Oid, Repository};
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use lazy_regex::{Lazy, Regex, lazy_regex};
 use semver::Version;
-use thiserror::Error;
 
 use crate::change_log_config::ReleasePattern;
 
@@ -28,7 +27,6 @@ fn utc_date(timestamp: Timestamp) -> Date {
 pub(crate) struct Tag {
     id: Option<Oid>,
     name: String,
-    package: Option<String>,
     semver: Option<Version>,
     date: Option<Date>,
 }
@@ -45,7 +43,6 @@ impl Tag {
                 Tag {
                     id: None,
                     name: version.to_string(),
-                    package: None,
                     semver,
                     date,
                 }
@@ -53,7 +50,6 @@ impl Tag {
             Err(_) => Tag {
                 id: None,
                 name: "Unreleased".to_string(),
-                package: None,
                 semver: None,
                 date: None,
             },
@@ -102,18 +98,6 @@ impl Display for Tag {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.name())
     }
-}
-
-#[derive(Debug, Error)]
-pub(crate) enum TagBuilderError {
-    #[error("Tag object kind identification failed")]
-    TagObjectKindFailed,
-    /// Error from the git2 crate
-    #[error("Git2 says: {0}")]
-    Git2Error(#[from] git2::Error),
-    /// Error from the Semver crate
-    #[error("Semver says: {0}")]
-    SemverError(#[from] semver::Error),
 }
 
 #[derive(Clone)]
@@ -260,7 +244,6 @@ impl<'a> TagBuilder<'a> {
         Tag {
             id: self.id,
             name: self.name.clone(),
-            package: self.package.clone(),
             semver: self.semver.clone(),
             date: self.date,
         }
