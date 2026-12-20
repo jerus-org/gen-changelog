@@ -36,9 +36,12 @@ The library provides sensible defaults for conventional commit types:
 | Testing                | test                 | ✗         |
 | Deprecated             | deprecated           | ✗         |
 | Removed                | removed              | ✗         |
+| Performance            | perf                 | ✓         |
+| Style                  | style                | ✗         |
+| Reverted               | revert               | ✗         |
 | Miscellaneous          | misc                 | ✗         |
 
-By default, only `Added`, `Fixed`, `Changed`, and `Security` groups are published in the changelog.
+By default, only `Added`, `Fixed`, `Changed`, `Performance`, and `Security` groups are published in the changelog.
 
 ### Breaking Changes
 
@@ -54,6 +57,7 @@ Readers consult a change log mainly to learn what will break when they upgrade, 
 ### Commit Types
 
 - **Case**: commit types are matched case-insensitively, as Conventional Commits requires (`FEAT:`, `Feat:` and `feat:` are the same type), and so are the `cc-types` in the configuration. The commit is shown as written. Any capitalised word followed by `: ` is read as a type, so a title such as `Note: ...` is conventional with an unrecognised type, and `Note!: ...` is breaking.
+- **Unrecognised types**: a commit whose type has no group (for example `wip:`), and a commit that is not a Conventional Commit, is left out of the change log by default. The command line reports how many were left out. To list them, under a `### Miscellaneous` heading after the other groups and counted in the summary, set `include-unrecognised-commits = true` in the configuration file or pass `--include-unrecognised-commits`. In the library, use `ChangeLogBuilder::with_include_unrecognised_commits` and `ChangeLog::unlisted_commits`. A breaking commit is always listed under Breaking Changes. Types that have a group but are not published, such as `chore`, `docs` and `style`, are configured to be left out and are not affected: publish their group to list them.
 
 ### Configuration File
 

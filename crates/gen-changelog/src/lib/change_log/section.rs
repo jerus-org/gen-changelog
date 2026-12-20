@@ -18,6 +18,9 @@ use crate::{
 /// Heading for breaking commits: always rendered first, whatever the
 /// configured headings, and only if the section has breaking commits.
 const BREAKING_HEADING: &str = "Breaking Changes";
+const MISCELLANEOUS_HEADING: &str = "Miscellaneous";
+/// Unpublished group for commits that are not listed anywhere.
+const UNKNOWN_GROUP: &str = "Unknown";
 
 pub(crate) enum WalkSetup<'a> {
     NoReleases,
@@ -33,6 +36,7 @@ pub(crate) struct Section {
     headings: BTreeMap<u8, String>,
     summary_flag: bool,
     include_merge_commits: bool,
+    include_unrecognised: bool,
     groups_mapping: BTreeMap<String, String>,
     // commits in the section by group
     commits: BTreeMap<String, Vec<ConvCommit>>,
@@ -51,7 +55,19 @@ impl Section {
         summary_flag: bool,
         group_mapping: &BTreeMap<String, String>,
         include_merge_commits: bool,
+        include_unrecognised: bool,
     ) -> Self {
+        let mut headings = headings.to_owned();
+        // Numbered after the highest configured key: the keys in a configuration
+        // file need not be contiguous, so a count would sort it first or replace
+        // a heading.
+        if include_unrecognised && !headings.contains(MISCELLANEOUS_HEADING) {
+            let next = headings
+                .keys()
+                .next_back()
+                .map_or(1, |k| k.saturating_add(1));
+            headings.insert(next, MISCELLANEOUS_HEADING.to_string());
+        }
         log::trace!("Section headings to publish: {headings:?}");
 
         let header = SectionHeader::from(&tag);
@@ -59,9 +75,10 @@ impl Section {
         Section {
             tag,
             header,
-            headings: headings.to_owned(),
+            headings,
             summary_flag,
             include_merge_commits,
+            include_unrecognised,
             groups_mapping: group_mapping.to_owned(),
             commits: Default::default(),
         }
@@ -208,6 +225,24 @@ impl Section {
         self.commits.insert(key, new_value);
     }
 
+    /// The group for a commit with an unrecognised type, or one that is not a
+    /// conventional commit: Miscellaneous when asked, otherwise the unpublished
+    /// Unknown group.
+    fn fallback_group(&self) -> String {
+        if self.include_unrecognised {
+            MISCELLANEOUS_HEADING
+        } else {
+            UNKNOWN_GROUP
+        }
+        .to_string()
+    }
+
+    /// The number of commits left out of the change log because their type is
+    /// not recognised or they are not conventional commits.
+    pub(crate) fn unlisted_commits(&self) -> usize {
+        self.commits.get(UNKNOWN_GROUP).map_or(0, Vec::len)
+    }
+
     fn add_conventional_commit(&mut self, commit: &ConvCommit, kind: &str) {
         if commit.is_breaking() {
             self.add_commit_to_hashmap(BREAKING_HEADING, commit.clone());
@@ -230,7 +265,7 @@ impl Section {
                 if let Some(g) = self.groups_mapping.get(&kind.to_lowercase()) {
                     g.clone()
                 } else {
-                    "Unknown".to_string()
+                    self.fallback_group()
                 }
             }
         };
@@ -244,7 +279,7 @@ impl Section {
             return;
         }
 
-        let group = "Unknown".to_string();
+        let group = self.fallback_group();
 
         self.add_commit_to_hashmap(&group, commit.clone());
     }
@@ -265,7 +300,7 @@ impl Section {
             let breaking = self.commits.get_key_value(BREAKING_HEADING);
             let others = self.commits.iter().filter(|(h, _)| *h != BREAKING_HEADING);
             for (h, c) in breaking.into_iter().chain(others) {
-                if h == "Unknown" {
+                if h == UNKNOWN_GROUP {
                     continue;
                 }
                 if comma_flag {
@@ -420,7 +455,7 @@ mod date_header_tests {
     use crate::test_utils::bracket_utc_today;
 
     fn section_for(tag: Option<Tag>) -> Section {
-        Section::new(tag, &BTreeMap::new(), false, &BTreeMap::new(), false)
+        Section::new(tag, &BTreeMap::new(), false, &BTreeMap::new(), false, false)
     }
 
     /// A repository with one commit at `seconds` (committer offset
@@ -522,7 +557,7 @@ mod breaking_tests {
             ("fix".to_string(), "Fixed".to_string()),
             ("docs".to_string(), "Documentation".to_string()),
         ]);
-        Section::new(None, &headings, false, &mapping, false)
+        Section::new(None, &headings, false, &mapping, false, false)
     }
 
     #[test]
@@ -566,7 +601,7 @@ mod breaking_tests {
     #[test]
     fn configured_breaking_heading_is_not_rendered_twice() {
         let headings = BTreeMap::from([(1, "Breaking Changes".to_string())]);
-        let mut s = Section::new(None, &headings, false, &BTreeMap::new(), false);
+        let mut s = Section::new(None, &headings, false, &BTreeMap::new(), false, false);
         s.add_commit(Some("feat!: change a thing"), None);
 
         assert_eq!(
@@ -590,5 +625,38 @@ mod breaking_tests {
             "{md}"
         );
         assert!(md.contains(" - fix!: change a thing\n"), "{md}");
+    }
+}
+
+#[cfg(test)]
+mod unrecognised_tests {
+    //! Miscellaneous is appended after whatever headings are configured.
+    use super::*;
+
+    fn heading_order(headings: &[(u8, &str)]) -> Vec<String> {
+        let headings = headings
+            .iter()
+            .map(|(k, v)| (*k, v.to_string()))
+            .collect::<BTreeMap<_, _>>();
+        let mut s = Section::new(None, &headings, false, &BTreeMap::new(), false, true);
+        s.add_commit(Some("wip: tidy"), None);
+        s.add_commit(Some("feat: add"), None);
+        s.headings.values().cloned().collect()
+    }
+
+    #[test]
+    fn miscellaneous_follows_headings_numbered_with_gaps() {
+        assert_eq!(
+            vec!["Added", "Miscellaneous"],
+            heading_order(&[(10, "Added")])
+        );
+    }
+
+    #[test]
+    fn miscellaneous_does_not_replace_a_heading() {
+        assert_eq!(
+            vec!["Added", "Fixed", "Miscellaneous"],
+            heading_order(&[(1, "Added"), (3, "Fixed")])
+        );
     }
 }
