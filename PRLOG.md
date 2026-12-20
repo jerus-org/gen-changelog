@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - parse descriptions that contain colons(pr [#360])
 - write the change log without a GitHub remote(pr [#361])
 - match commit types case-insensitively(pr [#362])
+- link releases to the tags they came from(pr [#368])
 
 ## [0.1.13] - 2026-12-18
 
@@ -826,6 +827,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#362]: https://github.com/jerus-org/gen-changelog/pull/362
 [#365]: https://github.com/jerus-org/gen-changelog/pull/365
 [#366]: https://github.com/jerus-org/gen-changelog/pull/366
+[#368]: https://github.com/jerus-org/gen-changelog/pull/368
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...HEAD
 [0.1.13]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
