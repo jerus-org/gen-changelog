@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- list unrecognised commits on request(pr [#365])
+
 ### Fixed
 
 - parse descriptions that contain colons(pr [#360])
@@ -816,6 +820,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#360]: https://github.com/jerus-org/gen-changelog/pull/360
 [#361]: https://github.com/jerus-org/gen-changelog/pull/361
 [#362]: https://github.com/jerus-org/gen-changelog/pull/362
+[#365]: https://github.com/jerus-org/gen-changelog/pull/365
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...HEAD
 [0.1.13]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
