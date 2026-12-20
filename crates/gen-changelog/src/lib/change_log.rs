@@ -1533,6 +1533,34 @@ mod end_to_end_tests {
     }
 
     #[test]
+    fn commit_types_are_matched_case_insensitively() {
+        let (_td, repo) = repo_with_history(&[
+            "FEAT: uppercase type",
+            "Fix(core): capitalised type",
+            "Chore(DEPS): not a deps scope",
+            "Feat!: loud break",
+            "release: 0.1.0",
+        ]);
+
+        let md = render(&repo, false);
+        let release = section(&md, "0.1.0");
+
+        assert!(!release.contains("### Unknown"), "{release}");
+        // `Chore(DEPS)` is a plain chore (unpublished), not a `deps` security update.
+        assert!(!release.contains("Chore(DEPS)"), "{release}");
+        assert!(!release.contains("### Security"), "{release}");
+        assert!(release.contains("FEAT: uppercase type"), "{release}");
+        assert!(release.contains("Fix(core): capitalised type"), "{release}");
+        let breaking = position(release, "### Breaking Changes");
+        let added = position(release, "### Added");
+        assert!(breaking < added, "{release}");
+        assert!(
+            release[breaking..added].contains("Feat!: loud break"),
+            "{release}"
+        );
+    }
+
+    #[test]
     fn commits_with_colons_in_the_description_are_not_lost() {
         let (_td, repo) = repo_with_history(&[
             "feat: handle colon: in text",
