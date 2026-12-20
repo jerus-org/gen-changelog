@@ -81,6 +81,11 @@ impl Tag {
         self.name.as_ref()
     }
 
+    /// The tag name as it is written in a URL: without the `refs/tags/` prefix.
+    pub(crate) fn short_name(&self) -> &str {
+        self.name.trim_start_matches("refs/tags/")
+    }
+
     pub(crate) fn version(&self) -> Option<&Version> {
         self.semver.as_ref()
     }

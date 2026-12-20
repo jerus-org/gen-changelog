@@ -706,10 +706,11 @@ impl ChangeLogBuilder {
             }
 
             WalkSetup::HeadToRelease(tag) => {
-                let tag_version = tag.version().unwrap().to_string();
                 let url = format!(
-                    "https://github.com/{}/{}/compare/v{}...HEAD",
-                    self.owner, self.repo, tag_version
+                    "https://github.com/{}/{}/compare/{}...HEAD",
+                    self.owner,
+                    self.repo,
+                    tag.short_name()
                 );
                 let link = Link::new("Unreleased", &url).unwrap();
                 log::debug!("Head to release link: {link}");
@@ -718,10 +719,12 @@ impl ChangeLogBuilder {
 
             WalkSetup::FromReleaseToRelease(tag, next_tag) => {
                 let tag_version = tag.version().unwrap().to_string();
-                let next_tag_version = next_tag.version().unwrap().to_string();
                 let url = format!(
-                    "https://github.com/{}/{}/compare/v{}...v{}",
-                    self.owner, self.repo, next_tag_version, tag_version
+                    "https://github.com/{}/{}/compare/{}...{}",
+                    self.owner,
+                    self.repo,
+                    next_tag.short_name(),
+                    tag.short_name()
                 );
 
                 let link = Link::new(&tag_version, &url).unwrap();
@@ -730,8 +733,10 @@ impl ChangeLogBuilder {
             WalkSetup::ReleaseToStart(tag) => {
                 let tag_version = tag.version().unwrap().to_string();
                 let url = format!(
-                    "https://github.com/{}/{}/releases/tag/v{}",
-                    self.owner, self.repo, tag_version
+                    "https://github.com/{}/{}/releases/tag/{}",
+                    self.owner,
+                    self.repo,
+                    tag.short_name()
                 );
 
                 let link = Link::new(&tag_version, &url).unwrap();
@@ -1364,6 +1369,19 @@ mod end_to_end_tests {
         messages: &[&str],
         remote: Option<&str>,
     ) -> (TempDir, Repository) {
+        let entries = messages
+            .iter()
+            .map(|m| (*m, m.strip_prefix("release: ").map(|v| format!("v{v}"))))
+            .collect::<Vec<_>>();
+        repo_with_tags(&entries, remote)
+    }
+
+    /// A linear history, one commit per entry, each tagged (lightweight) with
+    /// the name given, if any.
+    fn repo_with_tags(
+        entries: &[(&str, Option<String>)],
+        remote: Option<&str>,
+    ) -> (TempDir, Repository) {
         let td = TempDir::new().expect("temp dir");
         let repo = Repository::init(td.path()).expect("init repo");
         if let Some(url) = remote {
@@ -1375,7 +1393,7 @@ mod end_to_end_tests {
             let tree = repo.find_tree(tree_id).unwrap();
             let mut parent: Option<git2::Oid> = None;
 
-            for (n, message) in messages.iter().enumerate() {
+            for (n, (message, tag)) in entries.iter().enumerate() {
                 let when = Time::new(1_700_000_000 + 60 * n as i64, 0);
                 let sig = Signature::new("Test User", "test@example.com", &when).unwrap();
                 let parents: Vec<_> = parent
@@ -1388,10 +1406,9 @@ mod end_to_end_tests {
                     .unwrap();
                 parent = Some(oid);
 
-                if let Some(version) = message.strip_prefix("release: ") {
+                if let Some(name) = tag {
                     let obj = repo.find_object(oid, None).unwrap();
-                    repo.tag_lightweight(&format!("v{version}"), &obj, false)
-                        .unwrap();
+                    repo.tag_lightweight(name, &obj, false).unwrap();
                 }
             }
         }
@@ -1641,6 +1658,99 @@ mod end_to_end_tests {
         assert!(release.contains(" - style: tidy whitespace"), "{release}");
         assert!(release.contains("### Reverted"), "{release}");
         assert!(release.contains(" - revert: undo the thing"), "{release}");
+    }
+
+    /// The links point at the tags the sections were built from: in package
+    /// mode the `<package>-v*` tags, not a `v<version>` that may not exist.
+    #[test]
+    fn links_use_the_tags_the_sections_were_built_from_in_package_mode() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat(mypkg): first", Some("v0.1.0".to_string())),
+                ("feat(mypkg): second", Some("mypkg-v0.1.0".to_string())),
+                ("feat(other): third", Some("other-v0.9.0".to_string())),
+                ("fix(mypkg): fourth", Some("mypkg-v0.2.0".to_string())),
+                ("fix(mypkg): fifth", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+        let mut config = ChangeLogConfig::default();
+        config.set_release_pattern(crate::change_log_config::ReleasePattern::PackagePrefix(
+            "v".to_string(),
+        ));
+
+        let md = ChangeLog::builder()
+            .with_config(config)
+            .with_package_name(Some("mypkg".to_string()))
+            .walk_repository(&repo)
+            .expect("walk")
+            .build()
+            .to_string();
+
+        let base = "https://github.com/example/project";
+        for link in [
+            format!("[Unreleased]: {base}/compare/mypkg-v0.2.0...HEAD"),
+            format!("[0.2.0]: {base}/compare/mypkg-v0.1.0...mypkg-v0.2.0"),
+            format!("[0.1.0]: {base}/releases/tag/mypkg-v0.1.0"),
+        ] {
+            assert!(md.contains(&link), "missing `{link}` in:\n{md}");
+        }
+        assert!(!md.contains("/v0."), "a link names a `v` tag: {md}");
+    }
+
+    /// Without a package the links name the `v<version>` tags, as before.
+    #[test]
+    fn links_use_the_version_tags_in_workspace_mode() {
+        let (_td, repo) = repo_with_history(&[
+            "feat: first",
+            "release: 0.1.0",
+            "fix: second",
+            "release: 0.2.0",
+            "fix: third",
+        ]);
+
+        let md = render(&repo, false);
+
+        let base = "https://github.com/example/project";
+        for link in [
+            format!("[Unreleased]: {base}/compare/v0.2.0...HEAD"),
+            format!("[0.2.0]: {base}/compare/v0.1.0...v0.2.0"),
+            format!("[0.1.0]: {base}/releases/tag/v0.1.0"),
+        ] {
+            assert!(md.contains(&link), "missing `{link}` in:\n{md}");
+        }
+    }
+
+    /// A release prefix other than `v` is used in the links too.
+    #[test]
+    fn links_use_the_configured_release_prefix() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("rel0.1.0".to_string())),
+                ("fix: second", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+        let mut config = ChangeLogConfig::default();
+        config.set_release_pattern(crate::change_log_config::ReleasePattern::Prefix(
+            "rel".to_string(),
+        ));
+
+        let md = ChangeLog::builder()
+            .with_config(config)
+            .walk_repository(&repo)
+            .expect("walk")
+            .build()
+            .to_string();
+
+        assert!(
+            md.contains("[Unreleased]: https://github.com/example/project/compare/rel0.1.0...HEAD"),
+            "{md}"
+        );
+        assert!(
+            md.contains("[0.1.0]: https://github.com/example/project/releases/tag/rel0.1.0"),
+            "{md}"
+        );
     }
 
     #[test]
