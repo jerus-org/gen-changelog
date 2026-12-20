@@ -16,3 +16,8 @@ pub use change_log::{ChangeLog, ChangeLogBuilder, DEFAULT_CHANGELOG_FILENAME};
 pub use change_log_config::{ChangeLogConfig, ReleasePattern};
 pub use error::Error;
 pub use package::RustPackages;
+
+// Compiles the examples in the README source, so that they cannot go stale.
+#[cfg(doctest)]
+#[doc = include_str!("../../docs/readme/lib.md")]
+struct ReadmeLibraryExamples;

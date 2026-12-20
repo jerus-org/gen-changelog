@@ -64,15 +64,17 @@ Readers consult a change log mainly to learn what will break when they upgrade, 
 The library looks for a `gen-changelog.toml` configuration file. Example structure:
 
 ```toml
-## Controls the number of changelog sections to display.
+## Controls the number of changelog sections to display: "all", "one" or a
+## number of sections, for example 3.
 display-sections = "all"
 
-## Defines the display order of groups in the changelog.
+## Defines the display order of groups in the changelog: each published group
+## and its position, lowest first.
 [headings]
-1 = "Added"
-2 = "Fixed"
-3 = "Changed"
-4 = "Security"
+Added = 1
+Fixed = 2
+Changed = 3
+Security = 4
 
 ## Group tables define the third-level headings used to organize commits.
 [groups.Added]
@@ -109,7 +111,7 @@ fn generate_changelog() -> Result<(), Box<dyn std::error::Error>> {
         .walk_repository(&repo)?
         .build();
     
-    changelog.save()?;
+    changelog.save("CHANGELOG.md")?;
     Ok(())
 }
 ```
@@ -136,7 +138,7 @@ fn generate_custom_changelog() -> Result<(), Box<dyn std::error::Error>> {
         .walk_repository(&repo)?
         .build();
     
-    changelog.save()?;
+    changelog.save("CHANGELOG.md")?;
     Ok(())
 }
 ```
@@ -157,7 +159,7 @@ fn prepare_release(version: &str) -> Result<(), Box<dyn std::error::Error>> {
         .update_unreleased_to_next_version(Some(&version.to_string()))
         .build();
     
-    changelog.save()?;
+    changelog.save("CHANGELOG.md")?;
     Ok(())
 }
 ```

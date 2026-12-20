@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, HashMap},
+    fmt,
     fs::read_to_string,
     path::PathBuf,
 };
@@ -14,7 +15,10 @@ pub(crate) mod heading_mgmt;
 use group::Group;
 use group_mgmt::GroupMgmt;
 use heading_mgmt::HeadingMgmt;
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{self, MapAccess, Unexpected, Visitor, value::MapAccessDeserializer},
+};
 use titlecase::Titlecase;
 
 use crate::Error;
@@ -76,6 +80,9 @@ const DISPLAY_SECTIONS_COMMENT: &str = r#"# Controls the number of changelog sec
 #   - "unreleased" for pending changes
 #   - A version number for released versions
 # This setting limits the changelog to show only the most recent releases.
+# Write it as "all", "one" or a number of sections, for example
+# display-sections = 3
+# The table form that `gen-changelog config --save` writes is also read.
 "#;
 
 /// Documentation comment for include-merge-commits in generated TOML
@@ -96,6 +103,10 @@ const INCLUDE_UNRECOGNISED_COMMITS_COMMENT: &str = r#"# Controls whether commits
 /// Each section typically represents a version or release, with the
 /// "unreleased" section containing commits since the last release.
 ///
+/// In a configuration file the setting is written as `"all"`, `"one"` or a
+/// number of sections (`1` is the same as `"one"`). The table that
+/// `config --save` writes (`[display-sections]` with a `variant`) is also read.
+///
 /// # Examples
 ///
 /// ```rust, ignore
@@ -108,7 +119,7 @@ const INCLUDE_UNRECOGNISED_COMMITS_COMMENT: &str = r#"# Controls whether commits
 /// // Show exactly 5 sections
 /// let custom = DisplaySections::Custom(5);
 /// ```
-#[derive(Debug, Default, Serialize, Deserialize, Clone)]
+#[derive(Debug, Default, Serialize, Clone)]
 #[serde(rename_all = "kebab-case")]
 #[serde(tag = "variant", content = "data")]
 pub(crate) enum DisplaySections {
@@ -121,6 +132,62 @@ pub(crate) enum DisplaySections {
     /// Display the specified number of sections, or all sections if fewer are
     /// available
     Custom(u8),
+}
+
+/// The table form of [`DisplaySections`], as written by `config --save`.
+#[derive(Deserialize)]
+#[serde(remote = "DisplaySections")]
+#[serde(rename_all = "kebab-case")]
+#[serde(tag = "variant", content = "data")]
+enum DisplaySectionsTable {
+    All,
+    One,
+    Custom(u8),
+}
+
+impl<'de> Deserialize<'de> for DisplaySections {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(DisplaySectionsVisitor)
+    }
+}
+
+struct DisplaySectionsVisitor;
+
+impl<'de> Visitor<'de> for DisplaySectionsVisitor {
+    type Value = DisplaySections;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(
+            r#""all", "one", a number of sections from 1 to 255, or a table with a `variant`"#,
+        )
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
+        match value.to_ascii_lowercase().as_str() {
+            "all" => Ok(DisplaySections::All),
+            "one" => Ok(DisplaySections::One),
+            _ => Err(E::invalid_value(Unexpected::Str(value), &self)),
+        }
+    }
+
+    fn visit_u64<E: de::Error>(self, value: u64) -> Result<Self::Value, E> {
+        match u8::try_from(value) {
+            Ok(1) => Ok(DisplaySections::One),
+            Ok(n) if n > 1 => Ok(DisplaySections::Custom(n)),
+            _ => Err(E::invalid_value(Unexpected::Unsigned(value), &self)),
+        }
+    }
+
+    fn visit_i64<E: de::Error>(self, value: i64) -> Result<Self::Value, E> {
+        match u64::try_from(value) {
+            Ok(n) => self.visit_u64(n),
+            Err(_) => Err(E::invalid_value(Unexpected::Signed(value), &self)),
+        }
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+        DisplaySectionsTable::deserialize(MapAccessDeserializer::new(map))
+    }
 }
 
 /// Defines patterns for identifying Git tags as release tags.
@@ -1387,6 +1454,73 @@ cc-types = ["feat"]
             assert_eq!(n, 2);
         } else {
             panic!("Expected Custom display sections in reloaded config");
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct Setting {
+        #[serde(rename = "display-sections")]
+        value: DisplaySections,
+    }
+
+    fn setting(toml_text: &str) -> Result<DisplaySections, toml::de::Error> {
+        toml::from_str::<Setting>(toml_text).map(|s| s.value)
+    }
+
+    #[test]
+    fn display_sections_accepts_the_simple_forms() {
+        assert!(matches!(
+            setting(r#"display-sections = "all""#),
+            Ok(DisplaySections::All)
+        ));
+        assert!(matches!(
+            setting(r#"display-sections = "All""#),
+            Ok(DisplaySections::All)
+        ));
+        assert!(matches!(
+            setting(r#"display-sections = "one""#),
+            Ok(DisplaySections::One)
+        ));
+        assert!(matches!(
+            setting("display-sections = 1"),
+            Ok(DisplaySections::One)
+        ));
+        assert!(matches!(
+            setting("display-sections = 5"),
+            Ok(DisplaySections::Custom(5))
+        ));
+    }
+
+    #[test]
+    fn display_sections_still_accepts_the_table_the_tool_writes() {
+        assert!(matches!(
+            setting("[display-sections]\nvariant = \"all\""),
+            Ok(DisplaySections::All)
+        ));
+        assert!(matches!(
+            setting("[display-sections]\nvariant = \"one\""),
+            Ok(DisplaySections::One)
+        ));
+        assert!(matches!(
+            setting("[display-sections]\nvariant = \"custom\"\ndata = 3"),
+            Ok(DisplaySections::Custom(3))
+        ));
+    }
+
+    #[test]
+    fn display_sections_rejects_other_values_and_says_what_is_accepted() {
+        for bad in [
+            r#"display-sections = "most""#,
+            "display-sections = 0",
+            "display-sections = 256",
+            "display-sections = -1",
+            "display-sections = true",
+        ] {
+            let message = setting(bad).expect_err(bad).to_string();
+            assert!(
+                message.contains("\"all\"") && message.contains("\"one\""),
+                "`{bad}` gave an error that does not say what is accepted: {message}"
+            );
         }
     }
 }
