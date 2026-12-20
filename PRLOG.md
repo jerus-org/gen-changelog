@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - match commit types case-insensitively(pr [#362])
 - link releases to the tags they came from(pr [#368])
 - release: write the crate change log(pr [#370])
+- docs: make the README examples work(pr [#375])
 
 ## [0.1.13] - 2026-12-18
 
@@ -832,6 +833,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#368]: https://github.com/jerus-org/gen-changelog/pull/368
 [#370]: https://github.com/jerus-org/gen-changelog/pull/370
 [#373]: https://github.com/jerus-org/gen-changelog/pull/373
+[#375]: https://github.com/jerus-org/gen-changelog/pull/375
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...HEAD
 [0.1.13]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
