@@ -995,48 +995,6 @@ mod tests {
 
     // use std::collections::HashMap;
 
-    /// Test helper to create a ChangeLog with predefined content
-    pub fn create_test_changelog() -> ChangeLog {
-        ChangeLog::builder()
-            .with_header("Test Changelog", &["A test changelog for unit tests"])
-            .build()
-    }
-
-    /// Test helper to create a ChangeLogBuilder with common test configuration
-    pub fn create_test_builder() -> ChangeLogBuilder {
-        let mut builder = ChangeLogBuilder::new();
-        builder
-            .with_header("Test Project", &["Test description"])
-            .with_summary_flag(true);
-        builder
-    }
-
-    /// Test helper to verify changelog markdown format
-    pub fn verify_markdown_format(content: &str) -> bool {
-        // Basic checks for markdown structure
-        content.contains("#") && // Should have headers
-        !content.trim().is_empty() // Should not be empty
-    }
-
-    /// Test helper to create mock repository data
-    pub struct MockRepoData {
-        pub owner: String,
-        pub repo: String,
-        pub tags: Vec<String>,
-        pub commits: Vec<String>,
-    }
-
-    impl Default for MockRepoData {
-        fn default() -> Self {
-            Self {
-                owner: "testowner".to_string(),
-                repo: "testrepo".to_string(),
-                tags: vec!["v1.0.0".to_string(), "v1.1.0".to_string()],
-                commits: vec!["Initial commit".to_string(), "Add feature".to_string()],
-            }
-        }
-    }
-
     #[test]
     fn test_error_recovery() {
         // Test that the system can recover from various error conditions

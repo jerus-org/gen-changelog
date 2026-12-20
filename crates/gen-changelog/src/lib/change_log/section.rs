@@ -338,12 +338,6 @@ impl Section {
         &self.header
     }
 
-    pub(crate) fn version(&self) -> Option<String> {
-        let vs = self.tag.as_ref()?.version()?.to_string();
-
-        Some(vs)
-    }
-
     pub(crate) fn set_version(&mut self, value: &str) {
         log::debug!("Setting the version to `{value}`");
         let tag = Tag::new(value);
@@ -358,26 +352,6 @@ impl Section {
 // Markdown generation to support the fmt output
 
 impl Section {
-    pub(crate) fn get_section_header(&self) -> String {
-        if let Some(t) = &self.tag {
-            let version = if let Some(version) = t.version() {
-                version.to_string()
-            } else {
-                String::from("Unreleased")
-            };
-
-            let date = if let Some(d) = t.date() {
-                d.to_string()
-            } else {
-                String::new()
-            };
-
-            format!("## [{version}] - {date}")
-        } else {
-            "## [Unreleased]".to_string()
-        }
-    }
-
     pub(crate) fn section_markdown(&self) -> String {
         let mut section_string = String::new();
         let mut contains_commits = false;
@@ -496,7 +470,7 @@ mod date_header_tests {
             let tag = Tag::new("1.2.3");
             (
                 SectionHeader::from(&Some(tag.clone())).to_string(),
-                section_for(Some(tag)).get_section_header(),
+                section_for(Some(tag)).header().to_string(),
             )
         });
         for text in [header, section_header] {
@@ -515,11 +489,11 @@ mod date_header_tests {
             "## [Unreleased] - "
         );
         assert_eq!(
-            section_for(Some(tag)).get_section_header(),
+            section_for(Some(tag)).header().to_string(),
             "## [Unreleased] - "
         );
         assert_eq!(SectionHeader::from(&None).to_string(), "## [Unreleased]");
-        assert_eq!(section_for(None).get_section_header(), "## [Unreleased]");
+        assert_eq!(section_for(None).header().to_string(), "## [Unreleased]");
     }
 
     #[test]

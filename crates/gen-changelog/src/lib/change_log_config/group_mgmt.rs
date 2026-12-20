@@ -4,7 +4,6 @@ use crate::change_log_config::group::Group;
 
 pub(crate) trait GroupMgmt {
     fn add_group(&mut self, group: Group) -> &mut Self;
-    fn remove_group(&mut self, key: &str) -> &mut Self;
     fn set_to_publish(&mut self, group_name: &str) -> &mut Self;
     fn unset_to_publish(&mut self, group_name: &str) -> &mut Self;
 }
@@ -14,11 +13,6 @@ impl GroupMgmt for HashMap<String, Group> {
         let key = group.name().to_string();
         let value = group;
         self.insert(key, value);
-        self
-    }
-
-    fn remove_group(&mut self, key: &str) -> &mut Self {
-        self.remove(key);
         self
     }
 
@@ -80,17 +74,11 @@ mod tests {
     #[test]
     fn test_adding_group_idempotence() {
         let added_group = create_added_group();
-        let added_key = added_group.name().to_string();
         let misc_group = create_misc_group();
         let mut groups = HashMap::new();
         groups.add_group(added_group.clone());
         groups.add_group(misc_group);
         assert_eq!(groups.len(), 2);
-        groups.add_group(added_group.clone());
-        assert_eq!(groups.len(), 2);
-
-        groups.remove_group(&added_key);
-        assert_eq!(groups.len(), 1);
         groups.add_group(added_group.clone());
         assert_eq!(groups.len(), 2);
     }

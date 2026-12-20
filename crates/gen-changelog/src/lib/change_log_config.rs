@@ -727,11 +727,6 @@ mod tests {
     use super::*;
     use crate::test_utils::get_test_logger;
 
-    // Helper function to create a test config with known state
-    fn create_test_config() -> ChangeLogConfig {
-        ChangeLogConfig::default()
-    }
-
     // Helper function to create a temporary test file
     fn create_temp_config_file(content: &str) -> (TempDir, PathBuf) {
         let temp_dir = TempDir::new().expect("Failed to create temp directory");

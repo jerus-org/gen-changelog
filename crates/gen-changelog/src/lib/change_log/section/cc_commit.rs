@@ -88,10 +88,6 @@ impl ConvCommit {
         cmt_summary
     }
 
-    pub(crate) fn is_conventional(&self) -> bool {
-        self.kind.is_some()
-    }
-
     /// A commit is breaking if its summary carries the `!` marker or any body
     /// line starts a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer.
     pub(crate) fn is_breaking(&self) -> bool {
@@ -433,7 +429,7 @@ mod tests {
     #[case::nested_scope_parens("fix(foo(bar)): handle x")]
     fn test_parse_non_conventional(#[case] title: &str) {
         let c = ConvCommit::new(Some(title), None);
-        assert!(!c.is_conventional(), "`{title}` parsed as {:?}", c.kind);
+        assert!(c.kind.is_none(), "`{title}` parsed as {:?}", c.kind);
         assert_eq!(title, c.title_as_string());
     }
 }
