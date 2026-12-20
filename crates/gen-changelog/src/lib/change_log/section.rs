@@ -338,14 +338,18 @@ impl Section {
         &self.header
     }
 
-    pub(crate) fn set_version(&mut self, value: &str) {
+    /// Sets the version of the section, and returns whether `value` is a
+    /// version. A value that is not one leaves the section Unreleased.
+    pub(crate) fn set_version(&mut self, value: &str) -> bool {
         log::debug!("Setting the version to `{value}`");
         let tag = Tag::new(value);
+        let is_version = tag.is_version_tag();
         let tag_opt = Some(tag.clone());
         let header = SectionHeader::from(&tag_opt);
 
         self.tag = Some(tag);
         self.header = header;
+        is_version
     }
 }
 

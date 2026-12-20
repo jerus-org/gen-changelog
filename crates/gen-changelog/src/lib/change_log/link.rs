@@ -38,4 +38,8 @@ impl Link {
 
         Ok(Link { anchor, url })
     }
+
+    pub(crate) fn anchor(&self) -> &str {
+        &self.anchor
+    }
 }
