@@ -18,10 +18,11 @@ use lazy_regex::{Lazy, Regex, lazy_regex};
 /// The optional prefix is one or more gitmoji, each a Unicode emoji or symbol
 /// (never a letter or digit), a keycap such as `1️⃣`, or a `:shortcode:`,
 /// followed by a space. Ordinary text never counts as one, so the type is the
-/// first word and the description is everything after the first `: `. A scope
-/// cannot contain parentheses.
+/// first word and the description is everything after the first `: `. The type
+/// is case-insensitive (it is kept as written and compared in lowercase). A
+/// scope cannot contain parentheses.
 pub static CONVENTIONAL: Lazy<Regex> = lazy_regex!(
-    r"^(?P<emoji>(?:(?:[^\x00-\x7F\p{L}\p{N}]+|[0-9#*]\x{FE0F}?\x{20E3}|:[a-z0-9_+-]+:)\s)+)?(?P<type>[a-z]+)(?:\((?P<scope>[^()]+)\))?(?P<breaking>!)?: (?P<description>.*)$"
+    r"^(?P<emoji>(?:(?:[^\x00-\x7F\p{L}\p{N}]+|[0-9#*]\x{FE0F}?\x{20E3}|:[a-z0-9_+-]+:)\s)+)?(?P<type>[a-zA-Z]+)(?:\((?P<scope>[^()]+)\))?(?P<breaking>!)?: (?P<description>.*)$"
 );
 
 /// Start of a git trailer / conventional commit footer line.
@@ -394,6 +395,8 @@ mod tests {
     #[case::emoji_breaking("💥 feat!: drop api", Some("💥 "), "feat", None, true, "drop api")]
     #[case::emoji_and_colon("🐛 fix: handle a: b", Some("🐛 "), "fix", None, false, "handle a: b")]
     #[case::keycap("1️⃣ feat: first", Some("1️⃣ "), "feat", None, false, "first")]
+    #[case::uppercase_type("FEAT: loud", None, "FEAT", None, false, "loud")]
+    #[case::capitalised_type("Fix(core)!: big", None, "Fix", Some("core"), true, "big")]
     #[case::two_emoji(
         "✨ 🎉 feat: first release",
         Some("✨ 🎉 "),
@@ -425,7 +428,6 @@ mod tests {
     #[case("Merge branch 'x': done")]
     #[case("feat missing colon")]
     #[case("feat:no space after colon")]
-    #[case("Fix: capitalised is a separate issue")]
     #[case::letters_are_not_emoji("日本語 feat: add y")]
     #[case::digits_are_not_emoji("2024 feat: add y")]
     #[case::nested_scope_parens("fix(foo(bar)): handle x")]

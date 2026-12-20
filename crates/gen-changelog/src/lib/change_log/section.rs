@@ -227,7 +227,7 @@ impl Section {
                 }
             }
             _ => {
-                if let Some(g) = self.groups_mapping.get(kind) {
+                if let Some(g) = self.groups_mapping.get(&kind.to_lowercase()) {
                     g.clone()
                 } else {
                     "Unknown".to_string()

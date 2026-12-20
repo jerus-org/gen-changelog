@@ -374,7 +374,7 @@ impl ChangeLogConfig {
         let mut groups_mapping = BTreeMap::new();
         for g in self.groups.values() {
             for key in g.cc_types() {
-                groups_mapping.insert(key.to_string(), g.name().to_string());
+                groups_mapping.insert(key.to_lowercase(), g.name().to_string());
             }
         }
         groups_mapping
@@ -1182,6 +1182,25 @@ cc-types = ["feat"]
 
         let config: ChangeLogConfig = toml::from_str(toml_content).expect("Failed to deserialize");
         assert!(!config.include_merge_commits());
+    }
+
+    #[test]
+    fn test_groups_mapping_keys_are_lowercase() {
+        let toml_content = r#"
+[groups.Speed]
+name = "Speed"
+publish = true
+cc-types = ["Perf", "WIP"]
+
+[headings]
+"Speed" = 10
+"#;
+
+        let config: ChangeLogConfig = toml::from_str(toml_content).expect("Failed to deserialize");
+        let mapping = config.groups_mapping();
+        assert_eq!(Some(&"Speed".to_string()), mapping.get("perf"));
+        assert_eq!(Some(&"Speed".to_string()), mapping.get("wip"));
+        assert!(!mapping.contains_key("Perf"));
     }
 
     #[test]

@@ -51,6 +51,10 @@ Readers consult a change log mainly to learn what will break when they upgrade, 
 - **Summary line**: when summary counts are on, `Breaking Changes` is counted first, and its commits are not counted again under their own group.
 - **No breaking commits**: the heading does not appear.
 
+### Commit Types
+
+- **Case**: commit types are matched case-insensitively, as Conventional Commits requires (`FEAT:`, `Feat:` and `feat:` are the same type), and so are the `cc-types` in the configuration. The commit is shown as written. Any capitalised word followed by `: ` is read as a type, so a title such as `Note: ...` is conventional with an unrecognised type, and `Note!: ...` is breaking.
+
 ### Configuration File
 
 The library looks for a `gen-changelog.toml` configuration file. Example structure:
