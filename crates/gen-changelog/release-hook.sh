@@ -26,6 +26,13 @@ cat docs/readme/tail.md >> README.md
 
 echo "Rebuilt README.md from docs components"
 
+# The versions the shipped (committed) change log lists. The new file must list
+# them all, whichever `gen-changelog` the release runs. The committed file is
+# the baseline, not the working tree, which may hold the output of a failed
+# attempt. A file that is not committed, as before a first release, gives none.
+previous_versions="$(git show "HEAD:./${NAME}" 2>/dev/null \
+    | sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' | sort -u || true)"
+
 # Generate CHANGELOG.md. Remove any file left by an earlier attempt, so that
 # the checks below see only what this run wrote.
 rm -f "${NAME}"
@@ -39,9 +46,10 @@ gen-changelog generate \
 echo "Generated ${NAME} for ${PACKAGE}@${VERSION}"
 
 # Fail the release, before it is committed or tagged, if the generated file is
-# not the one to ship: missing, without the new version, or with a version
-# heading that appears twice. The duplicate check covers the whole file, so a
-# repeated heading in older history also blocks the release until it is fixed.
+# not the one to ship: missing, without the new version, with a version heading
+# that appears twice, or without a version that the previous file listed. The
+# duplicate check covers the whole file, so a repeated heading in older history
+# also blocks the release until it is fixed.
 if [[ ! -s "${NAME}" ]]; then
     echo "Error: ${NAME} was not written" >&2
     exit 1
@@ -59,4 +67,13 @@ if [[ -n "${duplicates}" ]]; then
     exit 1
 fi
 
-echo "Checked ${NAME}: ${VERSION} present, no duplicate headings"
+new_versions="$(sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' "${NAME}" | sort -u)"
+lost="$(comm -23 <(echo "${previous_versions}") <(echo "${new_versions}") | sed '/^$/d')"
+if [[ -n "${lost}" ]]; then
+    echo "Error: ${NAME} has lost versions the previous file listed:" >&2
+    echo "${lost}" >&2
+    echo "If a version is meant to go, remove its heading from the committed ${NAME} first, in its own commit, and release again." >&2
+    exit 1
+fi
+
+echo "Checked ${NAME}: ${VERSION} present, no duplicate headings, no version lost"

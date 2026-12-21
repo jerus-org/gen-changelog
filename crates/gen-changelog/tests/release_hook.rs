@@ -213,3 +213,115 @@ fn the_hook_fails_the_release_when_no_change_log_is_written() {
     );
     assert_asked_for_the_package(&bin_dir);
 }
+
+/// A release must not lose the versions the shipped file already lists: the
+/// generator that ran may be older than the code being released.
+#[test]
+fn the_hook_fails_the_release_when_a_version_of_the_previous_file_is_lost() {
+    let td = workspace();
+    commit_shipped_change_log(
+        &td,
+        "# Changelog\n\n## [0.1.0] - 2026-01-01\n\n## [0.0.1] - 2025-12-01\n\n## [0.0.0] - 2025-11-01\n",
+    );
+    let (_keep, bin_dir) = stub_generator(Some(
+        "# Changelog\n\n## [0.2.0] - 2026-01-02\n\n## [0.1.0] - 2026-01-01",
+    ));
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "lost versions passed: {stderr}");
+    assert!(
+        stderr.contains("Error: CHANGELOG.md has lost versions the previous file listed"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("0.0.1") && stderr.contains("0.0.0"),
+        "the lost versions are not named: {stderr}"
+    );
+    assert_asked_for_the_package(&bin_dir);
+}
+
+#[test]
+fn the_hook_accepts_a_file_that_keeps_every_version_of_the_previous_one() {
+    let td = workspace();
+    commit_shipped_change_log(
+        &td,
+        "# Changelog\n\n## [0.1.0] - 2026-01-01\n\n## [0.0.0] - 2025-11-01\n",
+    );
+    let (_keep, bin_dir) = stub_generator(Some(
+        "# Changelog\n\n## [Unreleased]\n\n## [0.2.0] - 2026-01-02\n\n## [0.1.0] - 2026-01-01\n\n## [0.0.0] - 2025-11-01",
+    ));
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "a complete file failed: {stderr}");
+}
+
+/// Commits `CHANGELOG.md` as the crate's shipped file, as an earlier release
+/// left it.
+fn commit_shipped_change_log(td: &TempDir, text: &str) {
+    write(
+        &td.path().join(format!("crates/{CRATE}/CHANGELOG.md")),
+        text,
+    );
+    common::git(td.path(), &["add", "."]);
+    common::git(td.path(), &["commit", "-q", "-m", "chore: earlier release"]);
+}
+
+/// A failed attempt leaves its file in the working tree. A second attempt
+/// compares with the shipped file, not with that one.
+#[test]
+fn the_hook_compares_with_the_shipped_file_not_with_the_working_tree() {
+    let td = workspace();
+    commit_shipped_change_log(
+        &td,
+        "# Changelog\n\n## [0.1.0] - 2026-01-01\n\n## [0.0.1] - 2025-12-01\n",
+    );
+    write(
+        &td.path().join(format!("crates/{CRATE}/CHANGELOG.md")),
+        "# Changelog\n\n## [0.1.0] - 2026-01-01\n",
+    );
+    let (_keep, bin_dir) = stub_generator(Some(
+        "# Changelog\n\n## [0.2.0] - 2026-01-02\n\n## [0.1.0] - 2026-01-01",
+    ));
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "the truncated working-tree file was taken as the baseline: {stderr}"
+    );
+    assert!(stderr.contains("0.0.1"), "{stderr}");
+}
+
+/// The first release has no shipped file to compare with.
+#[test]
+fn the_hook_accepts_a_first_release_with_no_shipped_file() {
+    let td = workspace();
+    assert!(
+        !td.path()
+            .join(format!("crates/{CRATE}/CHANGELOG.md"))
+            .exists()
+    );
+    let (_keep, bin_dir) = stub_generator(Some("# Changelog\n\n## [0.2.0] - 2026-01-02"));
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "a first release failed: {stderr}");
+}
+
+/// The error says how to let a version go on purpose.
+#[test]
+fn the_error_names_the_step_for_removing_a_version_on_purpose() {
+    let td = workspace();
+    commit_shipped_change_log(&td, "# Changelog\n\n## [0.0.1] - 2025-12-01\n");
+    let (_keep, bin_dir) = stub_generator(Some("# Changelog\n\n## [0.2.0] - 2026-01-02"));
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("remove its heading from the committed CHANGELOG.md"),
+        "{stderr}"
+    );
+}
