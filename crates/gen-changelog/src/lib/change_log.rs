@@ -1521,6 +1521,28 @@ mod end_to_end_tests {
         (td, repo)
     }
 
+    /// Every release heading has a date, whether its tag is lightweight or
+    /// annotated, and the date is the commit's, not the tagger's.
+    #[test]
+    fn lightweight_and_annotated_tags_are_both_dated_by_their_commit() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("v1.0.0".to_string())),
+                ("feat: second", None),
+            ],
+            None,
+        );
+        let head = repo.head().unwrap().peel_to_commit().unwrap();
+        let tagger = Signature::new("Test User", "test@example.com", &Time::new(0, 0)).unwrap();
+        repo.tag("v1.1.0", head.as_object(), &tagger, "v1.1.0", false)
+            .unwrap();
+
+        let md = render(&repo, false);
+
+        assert!(md.contains("## [1.0.0] - 2023-11-14\n"), "{md}");
+        assert!(md.contains("## [1.1.0] - 2023-11-14\n"), "{md}");
+    }
+
     fn render(repo: &Repository, summary: bool) -> String {
         ChangeLog::builder()
             .with_summary_flag(summary)

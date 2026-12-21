@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use git2::{ObjectType, Oid, Repository};
+use git2::{Oid, Repository};
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use lazy_regex::{Lazy, Regex, lazy_regex};
 use semver::Version;
@@ -206,40 +206,19 @@ impl<'a> TagBuilder<'a> {
             return self;
         }
 
-        let Ok(git_tag) = self.repo.find_tag(self.id.unwrap()) else {
-            return self;
-        };
-
-        let tag_object = match git_tag.peel() {
-            Ok(to) => to,
-            Err(_) => {
-                log::warn!("could not peel {} to tag object", self.name);
+        // The id is a tag object for an annotated tag and the commit itself
+        // for a lightweight one; either way the date is the commit's.
+        let commit = match self
+            .repo
+            .find_object(self.id.unwrap(), None)
+            .and_then(|object| object.peel_to_commit())
+        {
+            Ok(commit) => commit,
+            Err(e) => {
+                log::warn!("could not find the commit tagged by {}: {e}", self.name);
                 return self;
             }
         };
-
-        let Some(kind) = tag_object.kind() else {
-            log::warn!("object type not identified for {}", self.name);
-            return self;
-        };
-
-        let commit;
-        match kind {
-            ObjectType::Commit => {
-                let c = tag_object.as_commit().unwrap();
-                commit = c.clone();
-            }
-            _ => {
-                let peel = tag_object.clone().peel_to_commit();
-                match peel {
-                    Ok(c) => commit = c,
-                    Err(e) => {
-                        log::warn!("Error peeling tag to commit {e}");
-                        return self;
-                    }
-                }
-            }
-        }
 
         let time = commit.time();
         let date = Timestamp::from_second(time.seconds()).ok().map(utc_date);
