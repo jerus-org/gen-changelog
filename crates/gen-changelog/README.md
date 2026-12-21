@@ -34,7 +34,7 @@
 
 - **Commit Categorization**: Uses [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) specification to automatically categorise commits and filter them for changelog inclusion
 - **Summary Counts**: Displays summary counts for each commit category in releases, including uncategorised (non-conventional) commits
-- **Detailed Commit Summaries**: Shows commit details for Added, Fixed, Changed, and Security categories
+- **Detailed Commit Summaries**: Shows commit details for Added, Fixed, Changed, Performance, and Security categories
 - **Breaking Changes First**: Commits marked breaking (`!` or a `BREAKING CHANGE:` footer) are always listed first, under their own heading, whatever their type or the publish settings
 - **Security Classification**: Automatically classifies commits made to the dependency scope as Security commits, regardless of their conventional commit type
 - **Flexible Configuration**: Configurable mapping of commit types to headings, customizable heading display options, and optional commit summary counts
@@ -54,7 +54,7 @@ Or by configuring the dependencies manually in `Cargo.toml`:
 
 ```toml
 [dependencies]
-gen-changelog = "0.0.8"
+gen-changelog = "0.1.15"
 ```
 
 ### Default Configuration
@@ -76,9 +76,12 @@ The library provides sensible defaults for conventional commit types:
 | Testing                | test                 | ✗         |
 | Deprecated             | deprecated           | ✗         |
 | Removed                | removed              | ✗         |
+| Performance            | perf                 | ✓         |
+| Style                  | style                | ✗         |
+| Reverted               | revert               | ✗         |
 | Miscellaneous          | misc                 | ✗         |
 
-By default, only `Added`, `Fixed`, `Changed`, and `Security` groups are published in the changelog.
+By default, only `Added`, `Fixed`, `Changed`, `Performance`, and `Security` groups are published in the changelog.
 
 ### Breaking Changes
 
@@ -91,20 +94,27 @@ Readers consult a change log mainly to learn what will break when they upgrade, 
 - **Summary line**: when summary counts are on, `Breaking Changes` is counted first, and its commits are not counted again under their own group.
 - **No breaking commits**: the heading does not appear.
 
+### Commit Types
+
+- **Case**: commit types are matched case-insensitively, as Conventional Commits requires (`FEAT:`, `Feat:` and `feat:` are the same type), and so are the `cc-types` in the configuration. The commit is shown as written. Any capitalised word followed by `: ` is read as a type, so a title such as `Note: ...` is conventional with an unrecognised type, and `Note!: ...` is breaking.
+- **Unrecognised types**: a commit whose type has no group (for example `wip:`), and a commit that is not a Conventional Commit, is left out of the change log by default. The command line reports how many were left out. To list them, under a `### Miscellaneous` heading after the other groups and counted in the summary, set `include-unrecognised-commits = true` in the configuration file or pass `--include-unrecognised-commits`. In the library, use `ChangeLogBuilder::with_include_unrecognised_commits` and `ChangeLog::unlisted_commits`. A breaking commit is always listed under Breaking Changes. Types that have a group but are not published, such as `chore`, `docs` and `style`, are configured to be left out and are not affected: publish their group to list them.
+
 ### Configuration File
 
 The library looks for a `gen-changelog.toml` configuration file. Example structure:
 
 ```toml
-## Controls the number of changelog sections to display.
+## Controls the number of changelog sections to display: "all", "one" or a
+## number of sections, for example 3.
 display-sections = "all"
 
-## Defines the display order of groups in the changelog.
+## Defines the display order of groups in the changelog: each published group
+## and its position, lowest first.
 [headings]
-1 = "Added"
-2 = "Fixed"
-3 = "Changed"
-4 = "Security"
+Added = 1
+Fixed = 2
+Changed = 3
+Security = 4
 
 ## Group tables define the third-level headings used to organize commits.
 [groups.Added]
@@ -141,7 +151,7 @@ fn generate_changelog() -> Result<(), Box<dyn std::error::Error>> {
         .walk_repository(&repo)?
         .build();
     
-    changelog.save()?;
+    changelog.save("CHANGELOG.md")?;
     Ok(())
 }
 ```
@@ -168,7 +178,7 @@ fn generate_custom_changelog() -> Result<(), Box<dyn std::error::Error>> {
         .walk_repository(&repo)?
         .build();
     
-    changelog.save()?;
+    changelog.save("CHANGELOG.md")?;
     Ok(())
 }
 ```
@@ -189,7 +199,7 @@ fn prepare_release(version: &str) -> Result<(), Box<dyn std::error::Error>> {
         .update_unreleased_to_next_version(Some(&version.to_string()))
         .build();
     
-    changelog.save()?;
+    changelog.save("CHANGELOG.md")?;
     Ok(())
 }
 ```
@@ -197,9 +207,9 @@ fn prepare_release(version: &str) -> Result<(), Box<dyn std::error::Error>> {
 ### Requirements
 
 - Git repository with conventional commit messages
-- GitHub repository for generating comparison links
+- A GitHub remote named `origin` for comparison and release links. It may be an `https://github.com/owner/repo` URL (with or without `.git`), `git@github.com:owner/repo.git` or `ssh://git@github.com/owner/repo.git`. Without one, the change log is still written, without links.
 
-The library automatically detects GitHub repositories and generates appropriate comparison and release links in the changelog output.## Gen-changelog CLI
+The library automatically detects GitHub repositories and generates appropriate comparison and release links in the changelog output. The links name the same tags the sections were built from, for example `v1.2.3`, or `mypkg-v1.2.3` when a package is selected.## Gen-changelog CLI
 
 A command-line tool that generates changelogs from git commits using conventional commit messages and keep-a-changelog formatting.
 
@@ -226,8 +236,8 @@ with keep-a-changelog and using conventional commits to categorise commits.
 Usage: gen-changelog [OPTIONS] [COMMAND]
 
 Commands:
-  generate  Generate changelog from git commits
-  config    Manage configuration settings
+  generate  Generate Changelog
+  config    Configuration management
   help      Print this message or the help of the given subcommand(s)
 
 Options:
@@ -249,15 +259,21 @@ gen-changelog generate [OPTIONS]
 
 ##### Options
 
-| Option                         | Description                                        | Default                 |
-| ------------------------------ | -------------------------------------------------- | ----------------------- |
-| `-n, --next-version <VERSION>` | Version number for unreleased changes              | -                       |
-| `-s, --sections <NUMBER>`      | Number of version sections to include in changelog | All                     |
-| `-c, --config-file <FILE>`     | Path to configuration file                         | -                       |
-| `-r, --repo-dir <PATH>`        | Path to git repository                             | `.` (current directory) |
-| `-d, --display-summaries`      | Show commit summaries in output                    | -                       |
-| `--add-groups <GROUPS>`        | Include additional commit type groups              | -                       |
-| `--remove-groups <GROUPS>`     | Exclude specific commit type groups                | -                       |
+| Option                              | Description                                                                                                | Default                 |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `-n, --next-version <NEXT_VERSION>` | Version number for unreleased changes                                                                      | -                       |
+| `-r, --releases <RELEASES>`         | Number of releases (level 2 headings) to include                                                           | All                     |
+| `-c, --config-file <CONFIG_FILE>`   | Path to a configuration file                                                                               | -                       |
+| `--repository-dir <REPOSITORY_DIR>` | Path to the git repository                                                                                 | `.` (current directory) |
+| `-d, --display-summaries`           | Show commit summaries in output                                                                            | -                       |
+| `--add-groups <ADD_GROUPS>`         | Include an additional commit group by name; repeat for each group                                          | -                       |
+| `--remove-groups <REMOVE_GROUPS>`   | Exclude a commit group by name; repeat for each group                                                      | -                       |
+| `-p, --package <PACKAGE>`           | Generate the change log for one package of a workspace                                                     | -                       |
+| `-S, --no-save`                     | Do not write the change log file                                                                           | -                       |
+| `-s, --show`                        | Print the change log to standard output                                                                    | -                       |
+| `--name <NAME>`                     | Name of the change log file                                                                                | `CHANGELOG.md`          |
+| `--include-merge-commits`           | Include merge commits in the change log                                                                    | -                       |
+| `--include-unrecognised-commits`    | List commits with an unrecognised type, and commits that are not conventional commits, under Miscellaneous | -                       |
 
 ##### Examples
 
@@ -273,7 +289,7 @@ gen-changelog generate --next-version "2.1.0"
 
 Limit to the last 3 releases and show commit summaries:
 ```bash
-gen-changelog generate --sections 3 --display-summaries
+gen-changelog generate --releases 3 --display-summaries
 ```
 
 #### `config` - Configuration Management
@@ -328,22 +344,39 @@ gen-changelog config --save
 
 ### Conventional Commit Support
 
-gen-changelog recognizes standard conventional commit types:
+gen-changelog recognizes the types named by the Conventional Commits specification, `@commitlint/config-conventional` and Keep a Changelog, each with a default group:
 
-- **feat**: New features
-- **fix**: Bug fixes  
-- **docs**: Documentation changes
-- **style**: Code style changes
-- **refactor**: Code refactoring
-- **test**: Test additions or changes
-- **chore**: Maintenance tasks
+- **feat**: New features (`Added`)
+- **fix**: Bug fixes (`Fixed`)
+- **refactor**: Code refactoring (`Changed`)
+- **security**, **dependency**: Security fixes and dependency updates (`Security`)
+- **perf**: Performance improvements (`Performance`, published by default)
+- **style**: Code style changes (`Style`)
+- **revert**: Reverted changes (`Reverted`)
+- **docs**, **doc**: Documentation changes (`Documentation`)
+- **test**: Test additions or changes (`Testing`)
+- **build**: Build system changes (`Build`)
+- **ci**: Continuous integration changes (`Continuous Integration`)
+- **chore**: Maintenance tasks (`Chore`)
+- **deprecated**, **removed**: Deprecations and removals (`Deprecated`, `Removed`)
+- **misc**: Anything else (`Miscellaneous`)
+
+Types are case-insensitive. Only `Added`, `Fixed`, `Changed`, `Performance` and `Security` are published by default; publish another group to list its commits (`--add-groups` takes the group name, for example `--add-groups reverted`, not the commit type), or add a group of your own for a type that is not listed here. Commits whose type no group lists are left out unless `include-unrecognised-commits` is set.
+
+`Security` is published without any entry in the configuration: a configuration with no `Security` group gets the default one, for the `security` and `dependency` types it does not already map elsewhere. Use `--remove-groups security` to leave it out.
+
+### Packages
+
+With `--package <PACKAGE>` the releases are the tags named `<PACKAGE>-v<VERSION>`, so the `v<VERSION>` tags of the workspace and of other packages do not add releases, and the change log lists only the commits that relate to the package.
+
+Releases tagged `v<VERSION>` before the package's first own tag are kept, so a package that moved from workspace tags to its own tags keeps its earlier history. The rule is by version number: a `v<VERSION>` tag is an earlier release when its version is lower than the package's first own tag. A package added to a workspace later, at a higher version than the workspace's earlier releases, has no commits in those releases, so they have no section in its change log. A package with no tag of its own gets no releases.
 
 ### Logging
 
-Control output verbosity with logging options:
+Warnings and errors are printed to standard error by default, for example when the repository has no GitHub remote and the change log is written without links. Control the output with the logging options:
 
-- `-v, --verbose`: Increase verbosity (can be used multiple times: `-vv`, `-vvv`)
-- `-q, --quiet`: Decrease verbosity (can be used multiple times: `-qq`, `-qqq`)
+- `-v, --verbose`: Show more (can be used multiple times): `-vv` adds debug messages and `-vvv` trace messages
+- `-q, --quiet`: Show less: `-q` shows errors only and `-qq` shows nothing
 
 ### Getting Help
 

@@ -14,7 +14,7 @@ Or by configuring the dependencies manually in `Cargo.toml`:
 
 ```toml
 [dependencies]
-gen-changelog = "0.1.4"
+gen-changelog = "0.1.15"
 ```
 
 ### Core Components
