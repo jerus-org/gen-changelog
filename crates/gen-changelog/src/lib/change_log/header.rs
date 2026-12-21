@@ -4,7 +4,7 @@ const DEFAULT_METADATA: &str = "<!-- LTex: Enabled=false -->";
 const DEFAULT_TITLE: &str = "Changelog";
 const DEFAULT_PARAGRAPHS: [&str; 2] = [
     "All notable changes to this project will be documented in this file.",
-    "The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).",
+    "The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).",
 ];
 
 #[derive(Debug, Clone)]
@@ -55,5 +55,30 @@ impl Display for Header {
             writeln!(f, "{para}")?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_header_links_keep_a_changelog_1_1_0() {
+        let header = Header::default().to_string();
+
+        assert!(
+            header.contains("](https://keepachangelog.com/en/1.1.0/)"),
+            "{header}"
+        );
+    }
+
+    #[test]
+    fn a_custom_header_is_written_as_given() {
+        let header = Header::new("Releases", &["Notes."]).to_string();
+
+        assert_eq!(
+            header,
+            "<!-- LTex: Enabled=false -->\n# Releases\n\nNotes.\n"
+        );
     }
 }
