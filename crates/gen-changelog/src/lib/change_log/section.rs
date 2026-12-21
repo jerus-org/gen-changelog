@@ -299,16 +299,20 @@ impl Section {
         }
     }
 
+    /// With `summary`, the `Summary:` line counting the groups the section
+    /// lists, or an empty string when there is nothing to count. Otherwise the
+    /// text of a trace log message.
     pub(crate) fn report_status(&self, summary: bool) -> String {
         if summary {
             let mut report = String::from("Summary: ");
             let mut comma_flag = false;
             let breaking = self.commits.get_key_value(BREAKING_HEADING);
             let others = self.commits.iter().filter(|(h, _)| *h != BREAKING_HEADING);
-            for (h, c) in breaking.into_iter().chain(others) {
-                if h == UNKNOWN_GROUP {
-                    continue;
-                }
+            for (h, c) in breaking
+                .into_iter()
+                .chain(others)
+                .filter(|(h, c)| self.is_listed(h, c))
+            {
                 if comma_flag {
                     report.push_str(", ")
                 }
@@ -390,14 +394,18 @@ impl Section {
         let nothing_to_list =
             listed.is_empty() && self.tag.is_some() && (has_commits || self.new_release);
 
+        let summary = if self.summary_flag {
+            self.report_status(true)
+        } else {
+            String::new()
+        };
+
         let mut section_string = String::new();
-        if (self.summary_flag && has_commits) || !listed.is_empty() || nothing_to_list {
+        if !summary.is_empty() || !listed.is_empty() || nothing_to_list {
             section_string.push_str(&self.header.to_string());
             section_string.push_str("\n\n");
         }
-        if self.summary_flag && has_commits {
-            section_string.push_str(&self.report_status(true));
-        }
+        section_string.push_str(&summary);
         section_string.push_str(&listed);
         if nothing_to_list {
             section_string.push_str(NOTHING_TO_LIST);
@@ -413,8 +421,14 @@ impl Section {
         section_string
     }
 
+    /// Whether the section lists the commits of this group: Breaking Changes
+    /// always, any other group only when it is published.
+    fn is_listed(&self, heading: &str, commits: &[ConvCommit]) -> bool {
+        (heading == BREAKING_HEADING || self.headings.contains(heading)) && !commits.is_empty()
+    }
+
     fn commits_markdown(&self, heading: &str, commits: &[ConvCommit]) -> Option<String> {
-        if (heading != BREAKING_HEADING && !self.headings.contains(heading)) | commits.is_empty() {
+        if !self.is_listed(heading, commits) {
             None
         } else {
             Some(format!(

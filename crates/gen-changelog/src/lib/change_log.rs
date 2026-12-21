@@ -2222,6 +2222,69 @@ mod end_to_end_tests {
         assert!(!md.contains("Breaking Changes"), "{md}");
     }
 
+    /// The summary line counts what the section lists, so a group that is not
+    /// published is not counted.
+    #[test]
+    fn summary_line_counts_only_the_groups_the_section_lists() {
+        let (_td, repo) = repo_with_history(&[
+            "feat: add a thing",
+            "docs: tweak the guide",
+            "chore: tidy up",
+            "fix: mend a thing",
+            "release: 0.1.0",
+        ]);
+
+        let md = render(&repo, true);
+        let release = section(&md, "0.1.0");
+
+        assert!(
+            release.contains("Summary: Added[1], Fixed[1]\n"),
+            "{release}"
+        );
+        assert!(!release.contains("Documentation"), "{release}");
+        assert!(!release.contains("Chore"), "{release}");
+    }
+
+    /// An unrecognised commit is counted under Miscellaneous when it is listed
+    /// there, and not counted at all when it is left out.
+    #[test]
+    fn summary_line_counts_unrecognised_commits_only_when_they_are_listed() {
+        let (_td, repo) = repo_with_history(&["feat: add a thing", "wip: tidy", "release: 0.1.0"]);
+
+        let counted = |include: bool| {
+            let md = ChangeLog::builder()
+                .with_summary_flag(true)
+                .with_include_unrecognised_commits(include)
+                .walk_repository(&repo)
+                .expect("walk")
+                .build()
+                .to_string();
+            section(&md, "0.1.0").to_string()
+        };
+
+        let listed = counted(true);
+        assert!(
+            listed.contains("Summary: Added[1], Miscellaneous[2]\n"),
+            "{listed}"
+        );
+        let left_out = counted(false);
+        assert!(left_out.contains("Summary: Added[1]\n"), "{left_out}");
+        assert!(!left_out.contains("Unknown"), "{left_out}");
+        assert!(!left_out.contains("Miscellaneous"), "{left_out}");
+    }
+
+    /// A section with only unlisted commits has no heading, with summaries on.
+    #[test]
+    fn unreleased_commits_that_are_all_unlisted_have_no_section_with_summaries() {
+        let (_td, repo) =
+            repo_with_history(&["feat: add a thing", "release: 0.1.0", "docs: tweak"]);
+
+        let md = render(&repo, true);
+
+        assert!(!md.contains("## [Unreleased]"), "{md}");
+        assert!(!md.contains("Documentation"), "{md}");
+    }
+
     fn render_result(repo: &Repository) -> Result<String, Error> {
         Ok(ChangeLog::builder()
             .walk_repository(repo)?
