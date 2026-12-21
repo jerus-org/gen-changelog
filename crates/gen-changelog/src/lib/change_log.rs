@@ -1983,6 +1983,74 @@ mod end_to_end_tests {
         assert_headings_and_links_match(&md);
     }
 
+    /// #388 and #389: a major version of 10 or more, and a pre-release with a
+    /// hyphen in it, are releases like any other, in both modes.
+    #[test]
+    fn releases_with_a_double_digit_major_or_a_hyphenated_pre_release_have_sections() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: nine", Some("v9.0.0".to_string())),
+                ("feat: ten", Some("v10.0.0".to_string())),
+                ("feat: eleven rc", Some("v11.0.0-rc-1".to_string())),
+                ("feat: eleven", Some("v11.0.0".to_string())),
+                ("fix: after", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render(&repo, false);
+
+        for version in ["11.0.0", "11.0.0-rc-1", "10.0.0", "9.0.0"] {
+            assert!(
+                md.contains(&format!("## [{version}] - ")),
+                "{version}: {md}"
+            );
+        }
+        assert!(
+            md.contains("[Unreleased]: https://github.com/example/project/compare/v11.0.0...HEAD"),
+            "{md}"
+        );
+        assert_headings_and_links_match(&md);
+    }
+
+    #[test]
+    fn package_releases_with_a_double_digit_major_have_sections() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat(mypkg): nine", Some("mypkg-v9.0.0".to_string())),
+                (
+                    "feat(mypkg): ten rc",
+                    Some("mypkg-v10.0.0-rc-1".to_string()),
+                ),
+                ("feat(mypkg): ten", Some("mypkg-v10.0.0".to_string())),
+                ("fix(mypkg): after", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+        let mut config = ChangeLogConfig::default();
+        config.set_release_pattern(crate::change_log_config::ReleasePattern::PackagePrefix(
+            "v".to_string(),
+        ));
+
+        let md = ChangeLog::builder()
+            .with_config(config)
+            .with_package_name(Some("mypkg".to_string()))
+            .walk_repository(&repo)
+            .expect("walk")
+            .build()
+            .to_string();
+
+        let order: Vec<usize> = ["## [10.0.0] - ", "## [10.0.0-rc-1] - ", "## [9.0.0] - "]
+            .iter()
+            .map(|heading| {
+                md.find(heading)
+                    .unwrap_or_else(|| panic!("{heading}: {md}"))
+            })
+            .collect();
+        assert!(order.is_sorted(), "newest first: {md}");
+        assert_headings_and_links_match(&md);
+    }
+
     /// The latest release that the next version must follow, by precedence:
     /// build metadata is ignored, and in package mode only the package's own
     /// releases and the earlier plain ones count.

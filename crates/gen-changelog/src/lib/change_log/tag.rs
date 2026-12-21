@@ -10,12 +10,14 @@ use crate::change_log_config::ReleasePattern;
 // Both patterns are anchored (`^…$`) and are applied to tag names with the
 // `refs/tags/` ref prefix stripped (see `TagBuilder::get_semver`). Anchoring is
 // what keeps a bare `v` prefix from matching the `v<X.Y.Z>` embedded inside a
-// package tag such as `mypkg-v1.2.3` (issue #274).
+// package tag such as `mypkg-v1.2.3` (issue #274). The prefix is lazy so that
+// it stops before the version and leaves the digits of a major version of 10 or
+// more to the version, and the pre-release part follows the SemVer grammar, hyphens included.
 pub static PREFIX: Lazy<Regex> = lazy_regex!(
-    r#"^(?P<prefix>\w+)(?P<semver>(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?P<pre>-[a-z\.A-Z0-9]+)?(?P<build>\+[0-9A-Za-z-\.]+)?)$"#
+    r#"^(?P<prefix>\w+?)(?P<semver>(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?P<pre>-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?P<build>\+[0-9A-Za-z-\.]+)?)$"#
 );
 pub static PACKAGE_PREFIX: Lazy<Regex> = lazy_regex!(
-    r#"^(?P<package>(([-_]?\w+)+))-(?P<prefix>\w+)(?P<semver>(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?P<pre>-[a-z\.A-Z0-9]+)?(?P<build>\+[0-9A-Za-z-\.]+)?)$"#
+    r#"^(?P<package>(([-_]?\w+)+))-(?P<prefix>\w+?)(?P<semver>(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?P<pre>-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?P<build>\+[0-9A-Za-z-\.]+)?)$"#
 );
 
 /// The calendar date of `timestamp` in UTC.
@@ -357,5 +359,78 @@ mod regex_tests {
             PACKAGE_PREFIX.captures("v0.1.2").is_none(),
             "package-prefix pattern must not match a bare workspace tag"
         );
+    }
+
+    #[test]
+    fn prefix_takes_the_whole_major_version() {
+        // #389: the prefix must not take digits that belong to the version.
+        for (name, semver) in [
+            ("v10.0.0", "10.0.0"),
+            ("v100.20.300", "100.20.300"),
+            ("v1.10.10", "1.10.10"),
+            ("v10.0.0-rc.1", "10.0.0-rc.1"),
+        ] {
+            let caps = PREFIX.captures(name).expect(name);
+            assert_eq!(caps.name("prefix").unwrap().as_str(), "v", "{name}");
+            assert_eq!(caps.name("semver").unwrap().as_str(), semver, "{name}");
+        }
+    }
+
+    #[test]
+    fn package_prefix_takes_the_whole_major_version() {
+        let caps = PACKAGE_PREFIX
+            .captures("mypkg-v10.0.0")
+            .expect("package tag with a major version of 10");
+        assert_eq!(caps.name("package").unwrap().as_str(), "mypkg");
+        assert_eq!(caps.name("prefix").unwrap().as_str(), "v");
+        assert_eq!(caps.name("semver").unwrap().as_str(), "10.0.0");
+    }
+
+    #[test]
+    fn pre_release_identifiers_may_contain_hyphens() {
+        // #388: SemVer allows hyphens in a pre-release identifier.
+        for name in [
+            "v1.0.0-rc-2",
+            "v1.0.0-alpha-1.beta-2",
+            "v1.0.0-rc-2+build-5",
+        ] {
+            let caps = PREFIX.captures(name).expect(name);
+            assert_eq!(
+                caps.name("semver").unwrap().as_str(),
+                name.trim_start_matches('v'),
+                "{name}"
+            );
+        }
+        let caps = PACKAGE_PREFIX
+            .captures("mypkg-v1.0.0-rc-2")
+            .expect("package tag with a hyphenated pre-release");
+        assert_eq!(caps.name("package").unwrap().as_str(), "mypkg");
+        assert_eq!(caps.name("semver").unwrap().as_str(), "1.0.0-rc-2");
+    }
+
+    #[test]
+    fn pre_release_follows_the_semver_grammar() {
+        for name in [
+            "v1.0.0-rc..1",
+            "v1.0.0-.",
+            "v1.0.0-rc.",
+            "v1.0.0-",
+            "v1.0.0-rc_1",
+        ] {
+            assert!(PREFIX.captures(name).is_none(), "{name}");
+        }
+        assert!(PACKAGE_PREFIX.captures("mypkg-v1.0.0-rc..1").is_none());
+    }
+
+    #[test]
+    fn package_prefix_needs_a_package_and_a_prefix() {
+        for name in ["pkg-1.0.0", "pkg-v1.0.0-", "v1.0.0-rc-2", "-v1.0.0"] {
+            assert!(PACKAGE_PREFIX.captures(name).is_none(), "{name}");
+        }
+    }
+
+    #[test]
+    fn prefix_does_not_match_a_package_tag_with_a_hyphenated_pre_release() {
+        assert!(PREFIX.captures("mypkg-v1.0.0-rc-2").is_none());
     }
 }
