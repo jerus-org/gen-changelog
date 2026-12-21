@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - release: fail when versions are lost(pr [#381])
 - sections: keep releases with no listed commits(pr [#383])
 - tags: date lightweight tags by their commit(pr [#384])
+- header: link Keep a Changelog 1.1.0(pr [#385])
 
 ## [0.1.14] - 2026-12-21
 
@@ -851,6 +852,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#381]: https://github.com/jerus-org/gen-changelog/pull/381
 [#383]: https://github.com/jerus-org/gen-changelog/pull/383
 [#384]: https://github.com/jerus-org/gen-changelog/pull/384
+[#385]: https://github.com/jerus-org/gen-changelog/pull/385
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...HEAD
 [0.1.14]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...v0.1.13
