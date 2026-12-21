@@ -821,6 +821,30 @@ impl ChangeLogBuilder {
         }
     }
 
+    /// The `<prefix><version>` release tags of versions older than the
+    /// package's first own tag, in package mode.
+    ///
+    /// A package that began to be tagged `<package>-<prefix><version>` after
+    /// the project had been releasing `<prefix><version>` keeps those earlier
+    /// releases. From its first own tag on, a plain tag is another package's
+    /// release or shadows the package's own, so it is not used. A package with
+    /// no tag of its own has no such point and gets none.
+    fn releases_before_the_package_tags_began(
+        &self,
+        repository: &Repository,
+        prefix: &str,
+        package_tags: &[Tag],
+    ) -> Result<Vec<Tag>, Error> {
+        let Some(first_own) = package_tags.iter().filter_map(|t| t.version()).min() else {
+            return Ok(Vec::new());
+        };
+
+        let plain = ReleasePattern::Prefix(prefix.to_string());
+        let mut earlier = self.version_tags_for(repository, &plain)?;
+        earlier.retain(|t| t.version().is_some_and(|v| v < first_own));
+        Ok(earlier)
+    }
+
     /// Retrieves and processes version tags from the Git repository.
     ///
     /// This method:
@@ -837,6 +861,25 @@ impl ChangeLogBuilder {
     /// - `Ok(Vec<Tag>)` - Vector of version tags sorted newest to oldest
     /// - `Err(Error)` - If tag processing fails
     fn get_version_tags(&self, repository: &Repository) -> Result<Vec<Tag>, Error> {
+        let mut version_tags = self.version_tags_for(repository, self.config.release_pattern())?;
+        if let ReleasePattern::PackagePrefix(prefix) = self.config.release_pattern() {
+            let earlier =
+                self.releases_before_the_package_tags_began(repository, prefix, &version_tags)?;
+            version_tags.extend(earlier);
+        }
+        version_tags.sort_by_key(|k| k.version().unwrap().clone());
+        version_tags.reverse();
+        log::trace!("Identified {} version tags.", version_tags.len());
+
+        Ok(version_tags)
+    }
+
+    /// The tags that `pattern` takes to be releases, in no particular order.
+    fn version_tags_for(
+        &self,
+        repository: &Repository,
+        pattern: &ReleasePattern,
+    ) -> Result<Vec<Tag>, Error> {
         let mut tags = Vec::new();
 
         repository.tag_foreach(|id, name| {
@@ -846,10 +889,7 @@ impl ChangeLogBuilder {
             if let Some(pkg) = &self.package_name {
                 tag_builder.set_package(pkg);
             }
-            let tag = tag_builder
-                .get_semver(self.config.release_pattern())
-                .get_date()
-                .build();
+            let tag = tag_builder.get_semver(pattern).get_date().build();
             log::trace!(
                 "Identified `{}` as version `{:?}`",
                 tag.name(),
@@ -859,24 +899,13 @@ impl ChangeLogBuilder {
                     "NOT A VERSION".to_string()
                 }
             );
-            tags.push(tag);
+            if tag.is_version_tag() {
+                tags.push(tag);
+            }
             true
         })?;
 
-        let mut version_tags = tags.clone();
-        version_tags.retain(|t| t.is_version_tag());
-        version_tags.sort_by_key(|k| k.version().unwrap().clone());
-        version_tags.reverse();
-        log::trace!("Identified {} version tags.", version_tags.len());
-        log::trace!(
-            "Tags:`{}`",
-            tags.iter()
-                .map(|t| t.name().to_string())
-                .collect::<Vec<String>>()
-                .join(", ")
-        );
-
-        Ok(version_tags)
+        Ok(tags)
     }
 }
 
@@ -2255,5 +2284,156 @@ mod end_to_end_tests {
             )),
             "{md}"
         );
+    }
+
+    /// The change log of `repo` for `package`, from the package's tags.
+    fn render_package(repo: &Repository, package: &str) -> String {
+        render_package_with_prefix(repo, package, "v")
+    }
+
+    fn render_package_with_prefix(repo: &Repository, package: &str, prefix: &str) -> String {
+        let mut config = ChangeLogConfig::default();
+        config.set_release_pattern(crate::change_log_config::ReleasePattern::PackagePrefix(
+            prefix.to_string(),
+        ));
+        ChangeLog::builder()
+            .with_config(config)
+            .with_package_name(Some(package.to_string()))
+            .walk_repository(repo)
+            .expect("walk")
+            .build()
+            .to_string()
+    }
+
+    const BASE: &str = "https://github.com/example/project";
+
+    /// Releases tagged `v<version>` before the package's own tags began stay in
+    /// the package's change log, and the first package tag links to the last
+    /// of them.
+    #[test]
+    fn package_mode_keeps_the_releases_tagged_before_the_package_tags_began() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat(mypkg): first", Some("v0.1.0".to_string())),
+                ("fix(mypkg): second", Some("v0.2.0".to_string())),
+                ("feat(mypkg): third", Some("mypkg-v0.3.0".to_string())),
+                ("fix(mypkg): fourth", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render_package(&repo, "mypkg");
+
+        for version in ["0.3.0", "0.2.0", "0.1.0"] {
+            assert!(md.contains(&format!("## [{version}]")), "{md}");
+        }
+        assert!(md.contains("first"), "{md}");
+        assert!(md.contains("second"), "{md}");
+        for link in [
+            format!("[Unreleased]: {BASE}/compare/mypkg-v0.3.0...HEAD"),
+            format!("[0.3.0]: {BASE}/compare/v0.2.0...mypkg-v0.3.0"),
+            format!("[0.2.0]: {BASE}/compare/v0.1.0...v0.2.0"),
+            format!("[0.1.0]: {BASE}/releases/tag/v0.1.0"),
+        ] {
+            assert!(md.contains(&link), "missing `{link}` in:\n{md}");
+        }
+        assert_headings_and_links_match(&md);
+    }
+
+    /// From the first package tag on, a `v<version>` tag that shadows the
+    /// package's release, or marks another package's release, is not a
+    /// boundary.
+    #[test]
+    fn package_mode_ignores_workspace_tags_from_the_first_package_tag_on() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat(mypkg): first", Some("v0.1.0".to_string())),
+                ("feat(mypkg): second", Some("mypkg-v0.2.0".to_string())),
+                ("fix(mypkg): third", Some("v0.2.0".to_string())),
+                ("feat(other): fourth", Some("v0.3.0".to_string())),
+                ("fix(mypkg): fifth", Some("mypkg-v0.4.0".to_string())),
+                ("fix(mypkg): sixth", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render_package(&repo, "mypkg");
+
+        for version in ["0.4.0", "0.2.0", "0.1.0"] {
+            assert!(md.contains(&format!("## [{version}]")), "{md}");
+        }
+        assert!(!md.contains("## [0.3.0]"), "{md}");
+        assert!(
+            md.contains(&format!(
+                "[0.4.0]: {BASE}/compare/mypkg-v0.2.0...mypkg-v0.4.0"
+            )),
+            "{md}"
+        );
+        assert!(
+            md.contains(&format!("[Unreleased]: {BASE}/compare/mypkg-v0.4.0...HEAD")),
+            "{md}"
+        );
+    }
+
+    /// A package with no tag of its own has no point at which its tags began,
+    /// so the workspace tags are not used for it.
+    #[test]
+    fn package_mode_without_any_package_tag_has_no_releases() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat(mypkg): first", Some("v0.1.0".to_string())),
+                ("fix(mypkg): second", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render_package(&repo, "mypkg");
+
+        assert!(!md.contains("## [0.1.0]"), "{md}");
+    }
+
+    /// The release prefix is the configured one, not `v`.
+    #[test]
+    fn package_mode_keeps_earlier_releases_under_a_custom_prefix() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat(mypkg): first", Some("rel0.1.0".to_string())),
+                ("fix(mypkg): second", Some("v0.1.5".to_string())),
+                ("feat(mypkg): third", Some("mypkg-rel0.2.0".to_string())),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render_package_with_prefix(&repo, "mypkg", "rel");
+
+        assert!(md.contains("## [0.2.0]"), "{md}");
+        assert!(md.contains("## [0.1.0]"), "{md}");
+        assert!(!md.contains("## [0.1.5]"), "{md}");
+        assert!(
+            md.contains(&format!(
+                "[0.2.0]: {BASE}/compare/rel0.1.0...mypkg-rel0.2.0"
+            )),
+            "{md}"
+        );
+    }
+
+    /// A pre-release is the package's first tag: earlier releases are those
+    /// below it in version order, and the release it leads to is not one.
+    #[test]
+    fn package_mode_orders_a_pre_release_first_tag_below_its_release() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat(mypkg): first", Some("v0.1.0".to_string())),
+                ("fix(mypkg): second", Some("mypkg-v0.2.0-rc.1".to_string())),
+                ("fix(mypkg): third", Some("v0.2.0".to_string())),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render_package(&repo, "mypkg");
+
+        assert!(md.contains("## [0.2.0-rc.1]"), "{md}");
+        assert!(md.contains("## [0.1.0]"), "{md}");
+        assert!(!md.contains("## [0.2.0]"), "{md}");
     }
 }
