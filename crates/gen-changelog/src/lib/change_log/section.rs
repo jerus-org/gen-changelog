@@ -474,6 +474,18 @@ mod date_header_tests {
         (dir, repo, tag_id)
     }
 
+    /// As `repo_with_tag`, but the tag is lightweight: its id is the commit's.
+    fn repo_with_lightweight_tag(seconds: i64) -> (TempDir, Repository, Oid) {
+        let (dir, repo, _) = repo_with_tag(seconds, 0);
+        let id = {
+            let commit = repo.head().expect("head").peel_to_commit().expect("commit");
+            repo.tag_lightweight("v1.0.1", commit.as_object(), false)
+                .expect("lightweight tag");
+            commit.id()
+        };
+        (dir, repo, id)
+    }
+
     fn tagged_header(seconds: i64, offset_minutes: i32) -> String {
         let (_dir, repo, tag_id) = repo_with_tag(seconds, offset_minutes);
         let tag = Tag::builder(Some(tag_id), "refs/tags/v1.0.0", &repo)
@@ -531,6 +543,21 @@ mod date_header_tests {
                 "{seconds} (+{offset}m): {header}"
             );
         }
+    }
+
+    #[test]
+    fn lightweight_tag_is_dated_by_its_commit() {
+        let (_dir, repo, id) = repo_with_lightweight_tag(1_700_000_000);
+        let tag = Tag::builder(Some(id), "refs/tags/v1.0.1", &repo)
+            .get_semver(&crate::change_log_config::ReleasePattern::Prefix(
+                "v".to_string(),
+            ))
+            .get_date()
+            .build();
+        assert_eq!(
+            SectionHeader::from(&Some(tag)).to_string(),
+            "## [1.0.1] - 2023-11-14"
+        );
     }
 }
 
