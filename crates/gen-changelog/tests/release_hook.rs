@@ -12,8 +12,10 @@ use std::{
     process::{Command, Output},
 };
 
-use git2::{Repository, Signature, Time};
+use git2::Repository;
 use tempfile::TempDir;
+
+mod common;
 
 const CRATE: &str = "gen-changelog";
 
@@ -55,35 +57,17 @@ fn workspace() -> TempDir {
     index.write().unwrap();
     let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
 
-    let mut parent: Option<git2::Oid> = None;
-    for (n, (message, tag)) in [
-        ("feat: first", Some(format!("{CRATE}-v0.1.0"))),
-        ("fix: shadow release", Some("v0.1.0".to_string())),
-        ("feat: after the release", None),
-    ]
-    .iter()
-    .enumerate()
-    {
-        let sig = Signature::new(
-            "Test User",
-            "test@example.com",
-            &Time::new(1_700_000_000 + 86_400 * n as i64, 0),
-        )
-        .unwrap();
-        let parents: Vec<_> = parent
-            .map(|p| repo.find_commit(p).unwrap())
-            .into_iter()
-            .collect();
-        let refs: Vec<_> = parents.iter().collect();
-        let oid = repo
-            .commit(Some("HEAD"), &sig, &sig, message, &tree, &refs)
-            .unwrap();
-        parent = Some(oid);
-        if let Some(name) = tag {
-            let obj = repo.find_object(oid, None).unwrap();
-            repo.tag(name, &obj, &sig, name, false).unwrap();
-        }
-    }
+    let crate_tag = format!("{CRATE}-v0.1.0");
+    common::commit_history(
+        &repo,
+        &tree,
+        86_400,
+        &[
+            ("feat: first", &[crate_tag.as_str()][..]),
+            ("fix: shadow release", &["v0.1.0"][..]),
+            ("feat: after the release", &[][..]),
+        ],
+    );
     td
 }
 

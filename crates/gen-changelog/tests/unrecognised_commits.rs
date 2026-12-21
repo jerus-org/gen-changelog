@@ -68,7 +68,7 @@ fn the_flag_lists_them_and_nothing_is_reported() {
         "stdout: {stdout}"
     );
     assert!(stdout.contains(" - A plain commit"), "stdout: {stdout}");
-    assert!(!stderr.contains("left out"), "stderr: {stderr}");
+    assert!(!stderr.contains("commit(s) left out"), "stderr: {stderr}");
 }
 
 #[test]
@@ -105,5 +105,5 @@ fn the_configuration_file_turns_it_on() {
         stdout.contains(" - wip: tidy whitespace"),
         "stdout: {stdout}"
     );
-    assert!(!stderr.contains("left out"), "stderr: {stderr}");
+    assert!(!stderr.contains("commit(s) left out"), "stderr: {stderr}");
 }

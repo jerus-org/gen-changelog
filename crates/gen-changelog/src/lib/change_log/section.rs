@@ -391,7 +391,7 @@ impl Section {
         }
 
         if section_string.is_empty() {
-            log::warn!("`{}` section is empty", self.header());
+            log::debug!("`{}` section is empty", self.header());
         } else {
             log::trace!("constructed section markdown: {section_string}");
         }

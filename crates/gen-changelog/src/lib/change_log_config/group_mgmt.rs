@@ -20,7 +20,7 @@ impl GroupMgmt for HashMap<String, Group> {
         if let Some(group) = self.get_mut(group_name) {
             group.set_publish();
         } else {
-            log::warn!("group to publish was not found")
+            log::warn!("no group named `{group_name}` to publish");
         }
 
         self
@@ -30,7 +30,7 @@ impl GroupMgmt for HashMap<String, Group> {
         if let Some(group) = self.get_mut(group_name) {
             group.unset_publish();
         } else {
-            log::warn!("group to publish was not found")
+            log::warn!("no group named `{group_name}` to unpublish");
         }
 
         self

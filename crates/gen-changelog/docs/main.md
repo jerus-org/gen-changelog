@@ -152,12 +152,14 @@ gen-changelog recognizes the types named by the Conventional Commits specificati
 
 Types are case-insensitive. Only `Added`, `Fixed`, `Changed`, `Performance` and `Security` are published by default; publish another group to list its commits (`--add-groups` takes the group name, for example `--add-groups reverted`, not the commit type), or add a group of your own for a type that is not listed here. Commits whose type no group lists are left out unless `include-unrecognised-commits` is set.
 
+`Security` is published without any entry in the configuration: a configuration with no `Security` group gets the default one, for the `security` and `dependency` types it does not already map elsewhere. Use `--remove-groups security` to leave it out.
+
 ### Logging
 
-Control output verbosity with logging options:
+Warnings and errors are printed to standard error by default, for example when the repository has no GitHub remote and the change log is written without links. Control the output with the logging options:
 
-- `-v, --verbose`: Increase verbosity (can be used multiple times: `-vv`, `-vvv`)
-- `-q, --quiet`: Decrease verbosity (can be used multiple times: `-qq`, `-qqq`)
+- `-v, --verbose`: Show more (can be used multiple times): `-vv` adds debug messages and `-vvv` trace messages
+- `-q, --quiet`: Show less: `-q` shows errors only and `-qq` shows nothing
 
 ### Getting Help
 
