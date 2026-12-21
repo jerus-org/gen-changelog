@@ -651,6 +651,20 @@ impl ChangeLogBuilder {
                 );
 
                 let is_version = self.sections[0].set_version(nv);
+                if !is_version {
+                    log::warn!(
+                        "next version `{nv}` is not a semantic version; \
+                         the unreleased section is left as it is"
+                    );
+                } else if let Some(latest) = self.sections[0]
+                    .tag()
+                    .and_then(Tag::version)
+                    .and_then(|next| self.release_not_before(next))
+                {
+                    log::warn!(
+                        "next version `{nv}` is not greater than the latest release `{latest}`"
+                    );
+                }
 
                 log::debug!(
                     "Updated unreleased section tag is `{:?}`.",
@@ -663,6 +677,18 @@ impl ChangeLogBuilder {
             }
         }
         self
+    }
+
+    /// The latest release in the change log that `next` does not come after,
+    /// by semantic version precedence (build metadata is ignored). A release is
+    /// expected to follow the one before it.
+    fn release_not_before(&self, next: &semver::Version) -> Option<&semver::Version> {
+        self.sections
+            .iter()
+            .skip(1)
+            .filter_map(|section| section.tag().and_then(Tag::version))
+            .max_by(|a, b| a.cmp_precedence(b))
+            .filter(|latest| next.cmp_precedence(latest).is_le())
     }
 
     /// Renames the link of the unreleased section to the new version, pointing
@@ -1955,6 +1981,45 @@ mod end_to_end_tests {
         }
         assert!(!md.contains("[Unreleased]:"), "{md}");
         assert_headings_and_links_match(&md);
+    }
+
+    /// The latest release that the next version must follow, by precedence:
+    /// build metadata is ignored, and in package mode only the package's own
+    /// releases and the earlier plain ones count.
+    #[test]
+    fn the_release_a_next_version_does_not_follow() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat(mypkg): first", Some("v0.1.0".to_string())),
+                ("feat(mypkg): second", Some("mypkg-v0.2.0".to_string())),
+                ("feat(other): third", Some("other-v5.0.0".to_string())),
+                ("fix(mypkg): fourth", None),
+            ],
+            None,
+        );
+        let mut config = ChangeLogConfig::default();
+        config.set_release_pattern(crate::change_log_config::ReleasePattern::PackagePrefix(
+            "v".to_string(),
+        ));
+        let mut builder = ChangeLog::builder();
+        builder
+            .with_config(config)
+            .with_package_name(Some("mypkg".to_string()));
+        builder.walk_repository(&repo).expect("walk");
+
+        let not_before = |next: &str| {
+            builder
+                .release_not_before(&semver::Version::parse(next).unwrap())
+                .map(ToString::to_string)
+        };
+
+        assert_eq!(Some("0.2.0".to_string()), not_before("0.2.0"));
+        assert_eq!(Some("0.2.0".to_string()), not_before("0.1.9"));
+        assert_eq!(Some("0.2.0".to_string()), not_before("0.2.0+build.7"));
+        assert_eq!(Some("0.2.0".to_string()), not_before("0.2.0-rc.1"));
+        assert_eq!(None, not_before("0.2.1"));
+        assert_eq!(None, not_before("0.3.0-rc.1"));
+        assert_eq!(None, not_before("6.0.0"));
     }
 
     #[test]

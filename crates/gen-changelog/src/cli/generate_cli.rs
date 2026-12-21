@@ -6,10 +6,20 @@ use gen_changelog::{
 };
 use git2::Repository;
 
+/// Accepts only a semantic version, such as `1.2.3` or `1.3.0-rc.1`.
+fn parse_next_version(value: &str) -> Result<String, String> {
+    match semver::Version::parse(value) {
+        Ok(_) => Ok(value.to_string()),
+        Err(e) => Err(format!(
+            "`{value}` is not a semantic version ({e}); write it as `1.2.3`, without a prefix such as `v`"
+        )),
+    }
+}
+
 #[derive(Parser, Debug)]
 pub(crate) struct GenerateCli {
     /// The next version number for unreleased changes
-    #[arg(short, long)]
+    #[arg(short, long, value_parser = parse_next_version)]
     next_version: Option<String>,
     /// The number of level 2 headings (releases) to show in the changelog
     #[arg(short, long)]
