@@ -33,7 +33,7 @@
 ## Main Features
 
 - **Commit Categorization**: Uses [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) specification to automatically categorise commits and filter them for changelog inclusion
-- **Summary Counts**: Displays summary counts for each commit category in releases, including uncategorised (non-conventional) commits
+- **Summary Counts**: Displays a count for each group a release lists, so the counts match the commits shown. Commits in a group that is not published are not counted; uncategorised commits are counted under Miscellaneous when `--include-unrecognised-commits` lists them
 - **Detailed Commit Summaries**: Shows commit details for Added, Fixed, Changed, Performance, and Security categories
 - **Breaking Changes First**: Commits marked breaking (`!` or a `BREAKING CHANGE:` footer) are always listed first, under their own heading, whatever their type or the publish settings
 - **Security Classification**: Automatically classifies commits made to the dependency scope as Security commits, regardless of their conventional commit type
