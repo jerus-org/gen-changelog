@@ -2,8 +2,10 @@
 
 use std::{fs, process::Command};
 
-use git2::{Repository, Signature, Time};
+use git2::Repository;
 use tempfile::TempDir;
+
+mod common;
 
 /// A repository whose history ends on a release, so that the unreleased
 /// section is empty, with tags that are not releases as well.
@@ -17,37 +19,18 @@ fn repo(remote: Option<&str>) -> TempDir {
         .find_tree(repo.index().unwrap().write_tree().unwrap())
         .unwrap();
 
-    let mut parent: Option<git2::Oid> = None;
-    for (n, (message, tags)) in [
-        ("feat: add a thing", &["v0.1.0"][..]),
-        (
-            "fix: fix a thing",
-            &["v0.2.0", "latest", "v1", "mypkg-v0.2.0"][..],
-        ),
-    ]
-    .iter()
-    .enumerate()
-    {
-        let sig = Signature::new(
-            "Test User",
-            "test@example.com",
-            &Time::new(1_700_000_000 + 60 * n as i64, 0),
-        )
-        .unwrap();
-        let parents: Vec<_> = parent
-            .map(|p| repo.find_commit(p).unwrap())
-            .into_iter()
-            .collect();
-        let refs: Vec<_> = parents.iter().collect();
-        let oid = repo
-            .commit(Some("HEAD"), &sig, &sig, message, &tree, &refs)
-            .unwrap();
-        parent = Some(oid);
-        for tag in *tags {
-            let obj = repo.find_object(oid, None).unwrap();
-            repo.tag_lightweight(tag, &obj, false).unwrap();
-        }
-    }
+    common::commit_history(
+        &repo,
+        &tree,
+        60,
+        &[
+            ("feat: add a thing", &["v0.1.0"][..]),
+            (
+                "fix: fix a thing",
+                &["v0.2.0", "latest", "v1", "mypkg-v0.2.0"][..],
+            ),
+        ],
+    );
     td
 }
 
