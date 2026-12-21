@@ -71,23 +71,29 @@ fn workspace() -> TempDir {
     td
 }
 
-/// The change log of `b` has `b`'s own commits only: the releases before it
-/// existed have no commits for it, so they have no section.
-#[test]
-fn a_package_added_later_lists_only_its_own_changes() {
-    let td = workspace();
-
+/// The change log of package `b` of `workspace()`, with `extra` arguments.
+fn change_log_of_b(td: &TempDir, extra: &[&str]) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_gen-changelog"))
         .args(["generate", "--package", "b", "--no-save", "--show"])
+        .args(extra)
         .arg("--repository-dir")
         .arg(td.path())
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .output()
         .unwrap();
-    let stdout = String::from_utf8_lossy(&out.stdout);
-
     assert!(out.status.success());
+    String::from_utf8_lossy(&out.stdout).to_string()
+}
+
+/// The change log of `b` has `b`'s own commits only: the releases before it
+/// existed have no commits for it, so they have no section.
+#[test]
+fn a_package_added_later_lists_only_its_own_changes() {
+    let td = workspace();
+
+    let stdout = change_log_of_b(&td, &[]);
+
     assert!(stdout.contains("## [Unreleased]"), "{stdout}");
     assert!(stdout.contains("## [1.0.0]"), "{stdout}");
     assert!(stdout.contains("fix(b): change b"), "{stdout}");
@@ -99,4 +105,16 @@ fn a_package_added_later_lists_only_its_own_changes() {
         stdout.contains("[1.0.0]: https://github.com/example/project/compare/v0.2.0...b-v1.0.0"),
         "{stdout}"
     );
+}
+
+/// The same with summaries.
+#[test]
+fn a_package_added_later_has_no_empty_sections_with_summaries_either() {
+    let td = workspace();
+
+    let stdout = change_log_of_b(&td, &["--display-summaries"]);
+
+    assert!(stdout.contains("## [1.0.0]"), "{stdout}");
+    assert!(!stdout.contains("## [0.2.0]"), "{stdout}");
+    assert!(!stdout.contains("## [0.1.0]"), "{stdout}");
 }

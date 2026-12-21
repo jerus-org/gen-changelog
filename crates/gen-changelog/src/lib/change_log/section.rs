@@ -21,6 +21,8 @@ const BREAKING_HEADING: &str = "Breaking Changes";
 const MISCELLANEOUS_HEADING: &str = "Miscellaneous";
 /// Unpublished group for commits that are not listed anywhere.
 const UNKNOWN_GROUP: &str = "Unknown";
+/// Written under a release whose commits are all left out of the change log.
+const NOTHING_TO_LIST: &str = "No notable changes.";
 
 pub(crate) enum WalkSetup<'a> {
     NoReleases,
@@ -40,6 +42,9 @@ pub(crate) struct Section {
     groups_mapping: BTreeMap<String, String>,
     // commits in the section by group
     commits: BTreeMap<String, Vec<ConvCommit>>,
+    // the section of the version being released now: it is written even when
+    // it has no commits, so that the new version is in the change log
+    new_release: bool,
 }
 
 impl Display for Section {
@@ -81,6 +86,7 @@ impl Section {
             include_unrecognised,
             groups_mapping: group_mapping.to_owned(),
             commits: Default::default(),
+            new_release: false,
         }
     }
 
@@ -309,6 +315,10 @@ impl Section {
                 report.push_str(&format!("{}[{}]", h, c.len()));
                 comma_flag = true;
             }
+            if !comma_flag {
+                // Nothing to count, so no empty `Summary:` line.
+                return String::new();
+            }
             report.push('\n');
             report.push('\n');
             report
@@ -349,6 +359,7 @@ impl Section {
 
         self.tag = Some(tag);
         self.header = header;
+        self.new_release = is_version;
         is_version
     }
 }
@@ -357,37 +368,40 @@ impl Section {
 
 impl Section {
     pub(crate) fn section_markdown(&self) -> String {
-        let mut section_string = String::new();
-        let mut contains_commits = false;
-
-        if self.summary_flag {
-            contains_commits = true;
-            section_string.push_str(&self.header.to_string());
-            section_string.push('\n');
-            section_string.push('\n');
-            section_string.push_str(&self.report_status(true));
-        }
-
         let mut headings = self.headings.values().cloned().collect::<Vec<_>>();
         if !self.headings.contains(BREAKING_HEADING) {
             headings.insert(0, BREAKING_HEADING.to_string());
         }
 
+        let mut listed = String::new();
         for heading in &headings {
-            log::trace!("Heading `{heading}` flag `{contains_commits}` string `{section_string}`");
-            if let Some(commits) = self.commits.get(heading) {
-                if !contains_commits {
-                    contains_commits = true;
-                    section_string.push_str(&self.header.to_string());
-                    section_string.push('\n');
-                    section_string.push('\n');
-                }
-                let Some(md) = self.commits_markdown(heading, commits) else {
-                    continue;
-                };
-
-                section_string.push_str(&md);
+            if let Some(md) = self
+                .commits
+                .get(heading)
+                .and_then(|commits| self.commits_markdown(heading, commits))
+            {
+                listed.push_str(&md);
             }
+        }
+
+        // A release whose commits are all unpublished or unrecognised still
+        // has its section, so that every version is in the history.
+        let has_commits = self.commits.values().any(|commits| !commits.is_empty());
+        let nothing_to_list =
+            listed.is_empty() && self.tag.is_some() && (has_commits || self.new_release);
+
+        let mut section_string = String::new();
+        if (self.summary_flag && has_commits) || !listed.is_empty() || nothing_to_list {
+            section_string.push_str(&self.header.to_string());
+            section_string.push_str("\n\n");
+        }
+        if self.summary_flag && has_commits {
+            section_string.push_str(&self.report_status(true));
+        }
+        section_string.push_str(&listed);
+        if nothing_to_list {
+            section_string.push_str(NOTHING_TO_LIST);
+            section_string.push_str("\n\n");
         }
 
         if section_string.is_empty() {

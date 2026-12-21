@@ -2436,4 +2436,181 @@ mod end_to_end_tests {
         assert!(md.contains("## [0.1.0]"), "{md}");
         assert!(!md.contains("## [0.2.0]"), "{md}");
     }
+
+    /// A release whose commits are all in groups that are not published still
+    /// has its section, so that every version is in the history.
+    #[test]
+    fn a_release_with_only_unpublished_commits_has_a_section() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("v0.1.0".to_string())),
+                ("docs: explain the thing", Some("v0.2.0".to_string())),
+                ("fix: third", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render(&repo, false);
+
+        assert!(md.contains("## [0.2.0]"), "{md}");
+        assert!(
+            section(&md, "0.2.0").contains("No notable changes."),
+            "{md}"
+        );
+        assert!(!md.contains("explain the thing"), "{md}");
+        assert_headings_and_links_match(&md);
+    }
+
+    /// A release with commits that are not recognised is not lost either.
+    #[test]
+    fn a_release_with_only_unrecognised_commits_has_a_section() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("v0.1.0".to_string())),
+                ("wip: tidy whitespace", Some("v0.2.0".to_string())),
+                ("fix: third", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render(&repo, false);
+
+        assert!(
+            section(&md, "0.2.0").contains("No notable changes."),
+            "{md}"
+        );
+        assert_headings_and_links_match(&md);
+    }
+
+    /// The placeholder is there in a summary too.
+    #[test]
+    fn the_placeholder_is_in_a_summary_section_too() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("v0.1.0".to_string())),
+                ("docs: explain the thing", Some("v0.2.0".to_string())),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render(&repo, true);
+
+        assert!(
+            section(&md, "0.2.0").contains("No notable changes."),
+            "{md}"
+        );
+    }
+
+    /// A section with something to list has no placeholder, and the
+    /// unreleased section has none either.
+    #[test]
+    fn the_placeholder_is_only_for_a_release_with_nothing_to_list() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("v0.1.0".to_string())),
+                ("docs: explain the thing", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render(&repo, false);
+
+        assert!(!md.contains("No notable changes."), "{md}");
+        assert!(section(&md, "0.1.0").contains("feat: first"), "{md}");
+    }
+
+    /// A placeholder is followed by a blank line, as a list is, so that the
+    /// next heading has one before it.
+    #[test]
+    fn the_placeholder_is_followed_by_a_blank_line() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("v0.1.0".to_string())),
+                ("docs: explain the thing", Some("v0.2.0".to_string())),
+                ("docs: explain another thing", Some("v0.3.0".to_string())),
+                ("fix: fourth", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        for summary in [false, true] {
+            let md = render(&repo, summary);
+            assert!(
+                md.contains("No notable changes.\n\n## [0.2.0]"),
+                "summary {summary}: {md}"
+            );
+        }
+    }
+
+    /// With `--next-version` the new section is a release, so a release of
+    /// only unpublished commits has its heading, which the release hook needs.
+    #[test]
+    fn the_next_version_has_a_section_when_its_commits_are_all_unpublished() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("v0.1.0".to_string())),
+                ("docs: explain the thing", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render_with_next_version(&repo, None, None, "0.2.0");
+
+        assert!(
+            section(&md, "0.2.0").contains("No notable changes."),
+            "{md}"
+        );
+        assert!(
+            md.contains(&format!("[0.2.0]: {BASE}/compare/v0.1.0...v0.2.0")),
+            "{md}"
+        );
+        assert_headings_and_links_match(&md);
+    }
+
+    /// A summary leaves out a section with no commits, as without summaries.
+    #[test]
+    fn a_summary_leaves_out_a_section_with_no_commits() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("v0.1.0".to_string())),
+                ("fix: second", Some("v0.2.0".to_string())),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render(&repo, true);
+
+        assert!(md.contains("## [0.2.0]"), "{md}");
+        assert!(!md.contains("## [Unreleased]"), "{md}");
+    }
+
+    /// The version being released has its section even when nothing in the
+    /// history relates to it, as a forced release of a package does.
+    #[test]
+    fn the_next_version_has_a_section_when_it_has_no_commits() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("v0.1.0".to_string())),
+                ("fix: second", Some("v0.2.0".to_string())),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+
+        for summary in [false, true] {
+            let mut builder = ChangeLog::builder();
+            let md = builder
+                .with_summary_flag(summary)
+                .walk_repository(&repo)
+                .expect("walk")
+                .update_unreleased_to_next_version(Some(&"0.3.0".to_string()))
+                .build()
+                .to_string();
+
+            assert!(
+                section(&md, "0.3.0").contains("No notable changes."),
+                "summary {summary}: {md}"
+            );
+            assert_headings_and_links_match(&md);
+        }
+    }
 }

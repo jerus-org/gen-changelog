@@ -152,6 +152,8 @@ gen-changelog recognizes the types named by the Conventional Commits specificati
 
 Types are case-insensitive. Only `Added`, `Fixed`, `Changed`, `Performance` and `Security` are published by default; publish another group to list its commits (`--add-groups` takes the group name, for example `--add-groups reverted`, not the commit type), or add a group of your own for a type that is not listed here. Commits whose type no group lists are left out unless `include-unrecognised-commits` is set.
 
+A release whose commits are all left out, because their groups are not published or their types are not recognised, still has its section, with the line `No notable changes.`, so that every version is in the change log. A release with no commits at all has no section, except the version being released with `--next-version`, which always has one.
+
 `Security` is published without any entry in the configuration: a configuration with no `Security` group gets the default one, for the `security` and `dependency` types it does not already map elsewhere. Use `--remove-groups security` to leave it out.
 
 ### Packages
