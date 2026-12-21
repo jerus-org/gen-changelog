@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - summary: count only the groups listed(pr [#386])
 - cli: require a semantic next version(pr [#387])
 - tags: recognise 10+ majors and pre-release hyphens(pr [#390])
+- deps: lock file maintenance(pr [#394])
 
 ## [0.1.14] - 2026-12-21
 
@@ -859,6 +860,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#386]: https://github.com/jerus-org/gen-changelog/pull/386
 [#387]: https://github.com/jerus-org/gen-changelog/pull/387
 [#390]: https://github.com/jerus-org/gen-changelog/pull/390
+[#394]: https://github.com/jerus-org/gen-changelog/pull/394
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...HEAD
 [0.1.14]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...v0.1.13
