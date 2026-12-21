@@ -16,7 +16,20 @@ use link::Link;
 use section::{Section, WalkSetup};
 use tag::Tag;
 
-use crate::{ChangeLogConfig, Error, change_log_config::DisplaySections, package::RustPackage};
+use crate::{
+    ChangeLogConfig, Error,
+    change_log_config::{DisplaySections, ReleasePattern},
+    package::RustPackage,
+};
+
+/// What the unreleased section is compared with in its link.
+#[derive(Debug, Clone)]
+enum UnreleasedBase {
+    /// No release has been made yet.
+    NoRelease,
+    /// The latest release, by its tag name.
+    Release(String),
+}
 
 /// default name for the file to save the changelog.
 pub const DEFAULT_CHANGELOG_FILENAME: &str = "CHANGELOG.md";
@@ -204,6 +217,9 @@ pub struct ChangeLogBuilder {
     include_unrecognised_commits: bool,
     /// Reference links
     links: Vec<Link>,
+    /// What the unreleased link compares with, kept so that the link can be
+    /// renamed to the next version.
+    unreleased_base: Option<UnreleasedBase>,
     /// Configuration for changelog generation
     config: ChangeLogConfig,
     /// Name of the package being generated for, used to restrict release tags
@@ -243,6 +259,7 @@ impl ChangeLogBuilder {
             rust_package: None,
             header: Header::default(),
             links: Vec::new(),
+            unreleased_base: None,
             sections: Vec::default(),
             summary_flag: bool::default(),
             include_merge_commits: bool::default(),
@@ -584,6 +601,17 @@ impl ChangeLogBuilder {
     /// This is typically used when preparing a release to convert the
     /// "Unreleased" section into a specific version section.
     ///
+    /// The section's link is renamed to the new version too, and compares the
+    /// latest release with the tag the new release will have (the release
+    /// prefix, plus the package name in package mode, plus the version). A
+    /// value that is not a semantic version leaves the section Unreleased. If
+    /// the tag cannot be named (a package release pattern without a package
+    /// name) the section is left as it is.
+    ///
+    /// Call it once, after [`walk_repository`](Self::walk_repository): the link
+    /// is renamed from `Unreleased`, so a second call renames the heading but
+    /// leaves the link the first call made.
+    ///
     /// # Arguments
     ///
     /// * `next_version` - Optional version string to set for the unreleased
@@ -608,20 +636,66 @@ impl ChangeLogBuilder {
     ) -> &mut Self {
         if !self.sections.is_empty() {
             if let Some(nv) = next_version {
+                // The heading and its link are renamed together or not at all.
+                let Some(tag) = self.next_tag_name(nv) else {
+                    log::warn!(
+                        "cannot name the tag for `{nv}` without a package name; \
+                         the unreleased section is left as it is"
+                    );
+                    return self;
+                };
+
                 log::debug!(
                     "Setting unreleased section `{}` to `{nv}`",
                     self.sections[0].header()
                 );
 
-                self.sections[0].set_version(nv);
+                let is_version = self.sections[0].set_version(nv);
 
                 log::debug!(
                     "Updated unreleased section tag is `{:?}`.",
                     self.sections[0].tag()
                 );
+
+                if is_version {
+                    self.relink_unreleased(nv, &tag);
+                }
             }
         }
         self
+    }
+
+    /// Renames the link of the unreleased section to the new version, pointing
+    /// at `tag`, the tag the release will have.
+    fn relink_unreleased(&mut self, version: &str, tag: &str) {
+        let Some(base) = &self.unreleased_base else {
+            return;
+        };
+        let Some(position) = self.links.iter().position(|l| l.anchor() == "Unreleased") else {
+            return;
+        };
+
+        let repo_url = format!("https://github.com/{}/{}", self.owner, self.repo);
+        let url = match base {
+            UnreleasedBase::NoRelease => format!("{repo_url}/releases/tag/{tag}"),
+            UnreleasedBase::Release(previous) => format!("{repo_url}/compare/{previous}...{tag}"),
+        };
+        match Link::new(version, &url) {
+            Ok(link) => self.links[position] = link,
+            Err(e) => log::warn!("could not link the new version {version}: {e}"),
+        }
+    }
+
+    /// The name of the tag that the release of `version` will have, from the
+    /// release pattern and, in package mode, the package name.
+    fn next_tag_name(&self, version: &str) -> Option<String> {
+        match self.config.release_pattern() {
+            ReleasePattern::Prefix(prefix) => Some(format!("{prefix}{version}")),
+            ReleasePattern::PackagePrefix(prefix) => self
+                .package_name
+                .as_ref()
+                .map(|package| format!("{package}-{prefix}{version}")),
+        }
     }
 }
 
@@ -702,7 +776,8 @@ impl ChangeLogBuilder {
                 );
 
                 let link = Link::new("Unreleased", &url).unwrap();
-                self.links.push(link)
+                self.links.push(link);
+                self.unreleased_base = Some(UnreleasedBase::NoRelease);
             }
 
             WalkSetup::HeadToRelease(tag) => {
@@ -714,7 +789,8 @@ impl ChangeLogBuilder {
                 );
                 let link = Link::new("Unreleased", &url).unwrap();
                 log::debug!("Head to release link: {link}");
-                self.links.push(link)
+                self.links.push(link);
+                self.unreleased_base = Some(UnreleasedBase::Release(tag.short_name().to_string()));
             }
 
             WalkSetup::FromReleaseToRelease(tag, next_tag) => {
@@ -1751,6 +1827,260 @@ mod end_to_end_tests {
             md.contains("[0.1.0]: https://github.com/example/project/releases/tag/rel0.1.0"),
             "{md}"
         );
+    }
+
+    /// The change log for `repo` with the unreleased section renamed to
+    /// `next`, as `--next-version` does.
+    fn render_with_next_version(
+        repo: &Repository,
+        config: Option<ChangeLogConfig>,
+        package: Option<&str>,
+        next: &str,
+    ) -> String {
+        let next = next.to_string();
+        let mut builder = ChangeLog::builder();
+        if let Some(config) = config {
+            builder.with_config(config);
+        }
+        builder
+            .with_package_name(package.map(str::to_string))
+            .walk_repository(repo)
+            .expect("walk")
+            .update_unreleased_to_next_version(Some(&next))
+            .build()
+            .to_string()
+    }
+
+    /// Every linkable heading has a definition, and every definition has a
+    /// heading (Keep a Changelog: versions and sections should be linkable).
+    fn assert_headings_and_links_match(md: &str) {
+        let headings: Vec<&str> = md
+            .lines()
+            .filter_map(|l| l.strip_prefix("## ["))
+            .filter_map(|l| l.split(']').next())
+            .collect();
+        let definitions: Vec<&str> = md
+            .lines()
+            .filter(|l| l.starts_with('[') && l.contains("]: https://"))
+            .filter_map(|l| l.strip_prefix('['))
+            .filter_map(|l| l.split(']').next())
+            .collect();
+        for heading in &headings {
+            assert!(
+                definitions.contains(heading),
+                "no link for `{heading}` in:\n{md}"
+            );
+        }
+        for definition in &definitions {
+            assert!(
+                headings.contains(definition),
+                "no heading for `{definition}` in:\n{md}"
+            );
+        }
+    }
+
+    /// The renamed section gets the link the release will have: a comparison
+    /// from the previous release to the new tag.
+    #[test]
+    fn the_next_version_link_replaces_the_unreleased_link_in_workspace_mode() {
+        let (_td, repo) = repo_with_history(&[
+            "feat: first",
+            "release: 0.1.0",
+            "fix: second",
+            "release: 0.2.0",
+            "fix: third",
+        ]);
+
+        let md = render_with_next_version(&repo, None, None, "0.3.0");
+
+        let base = "https://github.com/example/project";
+        assert!(md.contains("## [0.3.0]"), "{md}");
+        for link in [
+            format!("[0.3.0]: {base}/compare/v0.2.0...v0.3.0"),
+            format!("[0.2.0]: {base}/compare/v0.1.0...v0.2.0"),
+            format!("[0.1.0]: {base}/releases/tag/v0.1.0"),
+        ] {
+            assert!(md.contains(&link), "missing `{link}` in:\n{md}");
+        }
+        assert!(!md.contains("[Unreleased]:"), "{md}");
+        assert_headings_and_links_match(&md);
+    }
+
+    #[test]
+    fn the_next_version_link_names_the_package_tag_in_package_mode() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat(mypkg): first", Some("v0.1.0".to_string())),
+                ("feat(mypkg): second", Some("mypkg-v0.1.0".to_string())),
+                ("fix(mypkg): third", Some("mypkg-v0.2.0".to_string())),
+                ("fix(mypkg): fourth", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+        let mut config = ChangeLogConfig::default();
+        config.set_release_pattern(crate::change_log_config::ReleasePattern::PackagePrefix(
+            "v".to_string(),
+        ));
+
+        let md = render_with_next_version(&repo, Some(config), Some("mypkg"), "0.3.0");
+
+        let base = "https://github.com/example/project";
+        assert!(
+            md.contains(&format!(
+                "[0.3.0]: {base}/compare/mypkg-v0.2.0...mypkg-v0.3.0"
+            )),
+            "{md}"
+        );
+        assert!(!md.contains("[Unreleased]:"), "{md}");
+        assert_headings_and_links_match(&md);
+    }
+
+    /// With no release yet, the new section links to the tag the release will
+    /// create, as the first release of an existing change log does.
+    #[test]
+    fn the_next_version_link_points_at_the_new_tag_when_there_is_no_release() {
+        let (_td, repo) = repo_with_tags(
+            &[("feat: first", None), ("fix: second", None)],
+            Some("https://github.com/example/project.git"),
+        );
+
+        let md = render_with_next_version(&repo, None, None, "0.1.0");
+
+        assert!(
+            md.contains("[0.1.0]: https://github.com/example/project/releases/tag/v0.1.0"),
+            "{md}"
+        );
+        assert!(!md.contains("[Unreleased]:"), "{md}");
+        assert_headings_and_links_match(&md);
+    }
+
+    #[test]
+    fn the_next_version_link_uses_the_configured_release_prefix() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("rel0.1.0".to_string())),
+                ("fix: second", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+        let mut config = ChangeLogConfig::default();
+        config.set_release_pattern(crate::change_log_config::ReleasePattern::Prefix(
+            "rel".to_string(),
+        ));
+
+        let md = render_with_next_version(&repo, Some(config), None, "0.2.0");
+
+        assert!(
+            md.contains("[0.2.0]: https://github.com/example/project/compare/rel0.1.0...rel0.2.0"),
+            "{md}"
+        );
+    }
+
+    /// With no earlier release in package mode the link names the package tag
+    /// the release will have, and a package prefix other than `v` is kept.
+    #[test]
+    fn the_next_version_link_in_package_mode_without_a_release_names_the_package_tag() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat(mypkg): first", Some("v0.1.0".to_string())),
+                ("feat(other): second", Some("other-v0.9.0".to_string())),
+                ("fix(mypkg): third", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+        let mut config = ChangeLogConfig::default();
+        config.set_release_pattern(crate::change_log_config::ReleasePattern::PackagePrefix(
+            "v".to_string(),
+        ));
+
+        let md = render_with_next_version(&repo, Some(config), Some("mypkg"), "0.1.0");
+
+        assert!(
+            md.contains("[0.1.0]: https://github.com/example/project/releases/tag/mypkg-v0.1.0"),
+            "{md}"
+        );
+        assert!(!md.contains("[Unreleased]:"), "{md}");
+        assert_headings_and_links_match(&md);
+    }
+
+    #[test]
+    fn the_next_version_link_keeps_a_package_prefix_other_than_v() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat(mypkg): first", Some("mypkg-rel0.1.0".to_string())),
+                ("fix(mypkg): second", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+        let mut config = ChangeLogConfig::default();
+        config.set_release_pattern(crate::change_log_config::ReleasePattern::PackagePrefix(
+            "rel".to_string(),
+        ));
+
+        let md = render_with_next_version(&repo, Some(config), Some("mypkg"), "0.2.0");
+
+        assert!(
+            md.contains(
+                "[0.2.0]: https://github.com/example/project/compare/mypkg-rel0.1.0...mypkg-rel0.2.0"
+            ),
+            "{md}"
+        );
+    }
+
+    /// A package pattern with no package name cannot name the new tag, so the
+    /// section is left Unreleased, with its link, rather than renamed without
+    /// one.
+    #[test]
+    fn the_next_version_is_ignored_when_the_new_tag_cannot_be_named() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("mypkg-v0.1.0".to_string())),
+                ("fix: second", None),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+        let mut config = ChangeLogConfig::default();
+        config.set_release_pattern(crate::change_log_config::ReleasePattern::PackagePrefix(
+            "v".to_string(),
+        ));
+
+        let md = render_with_next_version(&repo, Some(config), None, "0.2.0");
+
+        assert!(md.contains("## [Unreleased]"), "{md}");
+        assert!(!md.contains("## [0.2.0]"), "{md}");
+        assert_headings_and_links_match(&md);
+    }
+
+    /// A next version that is not a version leaves the section, and so its
+    /// link, as Unreleased.
+    #[test]
+    fn a_next_version_that_is_not_a_version_keeps_the_unreleased_link() {
+        let (_td, repo) = repo_with_history(&["feat: first", "release: 0.1.0", "fix: second"]);
+
+        let md = render_with_next_version(&repo, None, None, "next");
+
+        assert!(md.contains("## [Unreleased]"), "{md}");
+        assert!(
+            md.contains("[Unreleased]: https://github.com/example/project/compare/v0.1.0...HEAD"),
+            "{md}"
+        );
+        assert_headings_and_links_match(&md);
+    }
+
+    #[test]
+    fn the_next_version_without_a_remote_writes_no_links() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("v0.1.0".to_string())),
+                ("fix: second", None),
+            ],
+            None,
+        );
+
+        let md = render_with_next_version(&repo, None, None, "0.2.0");
+
+        assert!(md.contains("## [0.2.0]"), "{md}");
+        assert!(!md.contains("]: https://"), "{md}");
     }
 
     #[test]

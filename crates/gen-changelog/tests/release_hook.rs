@@ -157,6 +157,16 @@ fn the_hook_writes_the_crate_change_log_from_the_crate_tags() {
         "links do not name the crate tag: {crate_log}"
     );
     assert!(
+        crate_log.contains(&format!(
+            "[0.2.0]: https://github.com/example/project/compare/{CRATE}-v0.1.0...{CRATE}-v0.2.0"
+        )),
+        "the new version has no link definition: {crate_log}"
+    );
+    assert!(
+        !crate_log.contains("[Unreleased]:"),
+        "a link is left for a section that is not there: {crate_log}"
+    );
+    assert!(
         !td.path().join("CHANGELOG.md").exists(),
         "the hook wrote a CHANGELOG.md at the workspace root"
     );
