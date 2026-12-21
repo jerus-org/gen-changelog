@@ -1,5 +1,9 @@
 //! Fixtures shared by the integration tests.
 
+#![allow(dead_code, reason = "each test binary uses some of these")]
+
+use std::{path::Path, process::Command};
+
 use git2::{Oid, Repository, Signature, Time, Tree};
 
 /// Commits each `(message, tags)` in turn on top of the last, all with `tree`,
@@ -27,4 +31,20 @@ pub fn commit_history(repo: &Repository, tree: &Tree, step_secs: i64, history: &
             repo.tag(name, &obj, &sig, name, false).unwrap();
         }
     }
+}
+
+/// Runs `git` in `dir`, with no configuration but its own identity.
+pub fn git(dir: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_NAME", "Test User")
+        .env("GIT_AUTHOR_EMAIL", "test@example.com")
+        .env("GIT_COMMITTER_NAME", "Test User")
+        .env("GIT_COMMITTER_EMAIL", "test@example.com")
+        .status()
+        .expect("run git");
+    assert!(status.success(), "git {args:?} failed");
 }

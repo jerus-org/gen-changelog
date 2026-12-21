@@ -4,20 +4,9 @@ use std::{fs, path::Path, process::Command};
 
 use tempfile::TempDir;
 
-fn git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_AUTHOR_NAME", "Test User")
-        .env("GIT_AUTHOR_EMAIL", "test@example.com")
-        .env("GIT_COMMITTER_NAME", "Test User")
-        .env("GIT_COMMITTER_EMAIL", "test@example.com")
-        .status()
-        .expect("run git");
-    assert!(status.success(), "git {args:?} failed");
-}
+mod common;
+
+use common::git;
 
 fn write(dir: &Path, path: &str, text: &str) {
     let path = dir.join(path);
