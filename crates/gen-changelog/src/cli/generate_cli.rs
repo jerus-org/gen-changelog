@@ -121,10 +121,7 @@ impl GenerateCli {
         };
         log::debug!("initial config to build on: {config:?}");
 
-        // `Security` is always published, when the configuration has that group.
-        if config.has_group("Security") {
-            config.publish_group("Security");
-        }
+        config.publish_security();
         config.set_display_sections(self.releases);
         config.add_commit_groups(&self.add_groups);
         config.remove_commit_groups(&self.remove_groups);

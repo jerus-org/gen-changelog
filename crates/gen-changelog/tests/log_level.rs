@@ -158,3 +158,90 @@ fn a_release_shaped_tag_that_is_not_a_version_is_reported_with_its_name() {
     assert!(stderr.contains("v1.2.03"), "{stderr}");
     assert!(stderr.contains("not a valid version"), "{stderr}");
 }
+
+const SECURITY_CONFIG_UNPUBLISHED: &str = r#"[headings]
+Added = 1
+
+[groups.Added]
+name = "Added"
+publish = true
+cc-types = ["feat"]
+
+[groups.Security]
+name = "Security"
+publish = false
+cc-types = ["security"]
+"#;
+
+/// Adds an unreleased `security:` commit and writes `config`; returns the
+/// standard output of `generate` with `extra` arguments.
+fn generate_with_security_commit(config: &str, extra: &[&str]) -> String {
+    let dir = repo(Some(REMOTE));
+    let repository = Repository::open(dir.path()).unwrap();
+    let head = repository.head().unwrap().peel_to_commit().unwrap();
+    let sig = git2::Signature::now("Test User", "test@example.com").unwrap();
+    repository
+        .commit(
+            Some("HEAD"),
+            &sig,
+            &sig,
+            "security: close the hole",
+            &head.tree().unwrap(),
+            &[&head],
+        )
+        .unwrap();
+    let path = dir.path().join("config.toml");
+    fs::write(&path, config).unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_gen-changelog"))
+        .args(["generate", "--no-save", "--show", "--repository-dir"])
+        .arg(dir.path())
+        .args(["--config-file", path.to_str().unwrap()])
+        .args(extra)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    String::from_utf8_lossy(&out.stdout).to_string()
+}
+
+/// Security is published by default: a group the configuration leaves
+/// unpublished is published anyway.
+#[test]
+fn a_security_group_the_configuration_leaves_unpublished_is_published() {
+    let stdout = generate_with_security_commit(SECURITY_CONFIG_UNPUBLISHED, &[]);
+
+    assert!(stdout.contains("close the hole"), "{stdout}");
+}
+
+/// The user can still discard it.
+#[test]
+fn remove_groups_discards_security() {
+    let stdout = generate_with_security_commit(
+        SECURITY_CONFIG_UNPUBLISHED,
+        &["--remove-groups", "security"],
+    );
+
+    assert!(!stdout.contains("close the hole"), "{stdout}");
+}
+
+/// A configuration with no `Security` group at all still lists security
+/// changes.
+#[test]
+fn security_changes_are_listed_when_the_configuration_has_no_security_group() {
+    let stdout = generate_with_security_commit(
+        r#"[headings]
+Added = 1
+
+[groups.Added]
+name = "Added"
+publish = true
+cc-types = ["feat"]
+"#,
+        &[],
+    );
+
+    assert!(stdout.contains("### Security"), "{stdout}");
+    assert!(stdout.contains("close the hole"), "{stdout}");
+}

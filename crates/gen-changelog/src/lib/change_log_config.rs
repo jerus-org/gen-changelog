@@ -43,6 +43,9 @@ const DEFAULT_GROUPS: [(&str, &[&str; 2], bool); 15] = [
     ("Miscellaneous", &["misc", "misc"], false),
 ];
 
+/// The conventional commit types of the default `Security` group.
+const SECURITY_TYPES: [&str; 2] = ["security", "dependency"];
+
 /// Default configuration file name
 const DEFAULT_CONFIG_FILE: &str = "gen-changelog.toml";
 
@@ -598,7 +601,53 @@ impl ChangeLogConfig {
     /// assert!(!config.has_group("Nonexistent"));
     /// ```
     pub fn has_group(&self, group_name: &str) -> bool {
-        self.groups.contains_key(group_name)
+        self.groups.values().any(|g| g.name() == group_name)
+    }
+
+    /// Publishes the `Security` group, which is published by default.
+    ///
+    /// Security changes are listed in the change log without the configuration
+    /// asking for them. A configuration without a `Security` group gets the
+    /// default one, holding the default types (`security`, `dependency`) that
+    /// the configuration does not already map to another group. When every one
+    /// of them is mapped elsewhere, the configuration's own mapping stands and
+    /// no group is added. The group is found by its name, not by the key of its
+    /// table in the configuration file.
+    ///
+    /// The command line calls this for every run, before it applies
+    /// `--remove-groups`, so the user can still discard the group. A library
+    /// user who builds a configuration directly must call it to get the same
+    /// default.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use gen_changelog::ChangeLogConfig;
+    ///
+    /// let mut config = ChangeLogConfig::default();
+    /// config.publish_security();
+    /// assert!(config.has_group("Security"));
+    /// ```
+    pub fn publish_security(&mut self) -> &mut Self {
+        if let Some(group) = self.groups.values_mut().find(|g| g.name() == "Security") {
+            group.set_publish();
+            self.headings.add_heading("Security");
+            return self;
+        }
+
+        let mapped = self.groups_mapping();
+        let types: Vec<&str> = SECURITY_TYPES
+            .iter()
+            .copied()
+            .filter(|t| !mapped.contains_key(*t))
+            .collect();
+        if types.is_empty() {
+            return self;
+        }
+
+        self.add_group(Group::new_with_name_types_and_publish_flag(
+            "Security", &types, true,
+        ))
     }
 
     /// Removes multiple groups from the published groups list.
@@ -1537,5 +1586,86 @@ cc-types = ["feat"]
                 "`{bad}` gave an error that does not say what is accepted: {message}"
             );
         }
+    }
+
+    /// A configuration that has no `Security` group, with `feat` mapped to Added.
+    fn without_security() -> ChangeLogConfig {
+        let mut config = ChangeLogConfig::default();
+        config.groups.remove("Security");
+        config.headings.retain(|_, h| h != "Security");
+        config
+    }
+
+    #[test]
+    fn publish_security_publishes_the_group_the_configuration_has() {
+        let mut config = ChangeLogConfig::default();
+        config.unpublish_group("Security");
+
+        config.publish_security();
+
+        assert!(config.headings.values().any(|h| h == "Security"));
+    }
+
+    #[test]
+    fn publish_security_adds_the_default_group_when_it_is_missing() {
+        let mut config = without_security();
+        assert!(!config.has_group("Security"));
+
+        config.publish_security();
+
+        assert!(config.has_group("Security"));
+        assert!(config.headings.values().any(|h| h == "Security"));
+        let mapping = config.groups_mapping();
+        assert_eq!(mapping.get("security"), Some(&"Security".to_string()));
+        assert_eq!(mapping.get("dependency"), Some(&"Security".to_string()));
+    }
+
+    #[test]
+    fn publish_security_keeps_types_the_configuration_maps_elsewhere() {
+        let mut config = without_security();
+        config.add_group(Group::new_with_name_types_and_publish_flag(
+            "Dependencies",
+            &["dependency"],
+            true,
+        ));
+
+        config.publish_security();
+
+        let mapping = config.groups_mapping();
+        assert_eq!(mapping.get("dependency"), Some(&"Dependencies".to_string()));
+        assert_eq!(mapping.get("security"), Some(&"Security".to_string()));
+    }
+
+    #[test]
+    fn publish_security_adds_nothing_when_every_security_type_is_mapped_elsewhere() {
+        let mut config = without_security();
+        config.add_group(Group::new_with_name_types_and_publish_flag(
+            "Hardening",
+            &["security", "dependency"],
+            true,
+        ));
+
+        config.publish_security();
+
+        assert!(!config.has_group("Security"));
+    }
+
+    #[test]
+    fn publish_security_finds_the_group_by_its_name_not_its_table_key() {
+        let mut config = without_security();
+        config.groups.insert(
+            "security".to_string(),
+            Group::new_with_name_types_and_publish_flag(
+                "Security",
+                &["security", "dependency"],
+                false,
+            ),
+        );
+        assert!(config.has_group("Security"));
+
+        config.publish_security();
+
+        assert!(config.groups["security"].publish());
+        assert!(config.headings.values().any(|h| h == "Security"));
     }
 }
