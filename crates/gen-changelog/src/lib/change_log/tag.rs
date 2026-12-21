@@ -125,7 +125,10 @@ impl<'a> TagBuilder<'a> {
         let semver = match Version::parse(semver) {
             Ok(sv) => Some(sv),
             Err(e) => {
-                log::warn!("failed to parse `{semver:?}` to semver::Version. error: `{e}`");
+                log::warn!(
+                    "tag `{}` looks like a release but `{semver}` is not a valid version: {e}",
+                    self.name
+                );
                 None
             }
         };
@@ -147,17 +150,17 @@ impl<'a> TagBuilder<'a> {
             ReleasePattern::Prefix(p) => {
                 log::trace!("Applying the PREFIX pattern");
                 let Some(caps) = PREFIX.captures(&haystack) else {
-                    log::warn!("Failed to extract captures from haystack");
+                    log::debug!("Failed to extract captures from haystack");
                     return self;
                 };
                 log::trace!("Captured groups: `{caps:?}`");
                 let Some(prefix) = caps.name("prefix") else {
-                    log::warn!("Failed to find prefix in captures");
+                    log::debug!("Failed to find prefix in captures");
                     return self;
                 };
                 log::trace!("Prefix: `{prefix:?}`");
                 let Some(semver) = caps.name("semver") else {
-                    log::warn!("Failed to find semver in captures");
+                    log::debug!("Failed to find semver in captures");
                     return self;
                 };
 

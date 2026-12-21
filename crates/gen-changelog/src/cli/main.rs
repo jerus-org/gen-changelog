@@ -11,7 +11,7 @@ use crate::{config_cli::ConfigCli, generate_cli::GenerateCli};
 #[clap(author, version, about, long_about = None)]
 struct Cli {
     #[clap(flatten)]
-    logging: clap_verbosity_flag::Verbosity,
+    logging: clap_verbosity_flag::Verbosity<clap_verbosity_flag::WarnLevel>,
     #[command(subcommand)]
     command: Option<Commands>,
 }

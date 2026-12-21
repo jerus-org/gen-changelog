@@ -154,10 +154,10 @@ Types are case-insensitive. Only `Added`, `Fixed`, `Changed`, `Performance` and 
 
 ### Logging
 
-Control output verbosity with logging options:
+Warnings and errors are printed to standard error by default, for example when the repository has no GitHub remote and the change log is written without links. Control the output with the logging options:
 
-- `-v, --verbose`: Increase verbosity (can be used multiple times: `-vv`, `-vvv`)
-- `-q, --quiet`: Decrease verbosity (can be used multiple times: `-qq`, `-qqq`)
+- `-v, --verbose`: Show more (can be used multiple times): `-vv` adds debug messages and `-vvv` trace messages
+- `-q, --quiet`: Show less: `-q` shows errors only and `-qq` shows nothing
 
 ### Getting Help
 

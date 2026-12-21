@@ -586,6 +586,21 @@ impl ChangeLogConfig {
         self
     }
 
+    /// Returns `true` when the configuration has a group with this name.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use gen_changelog::ChangeLogConfig;
+    ///
+    /// let config = ChangeLogConfig::default();
+    /// assert!(config.has_group("Added"));
+    /// assert!(!config.has_group("Nonexistent"));
+    /// ```
+    pub fn has_group(&self, group_name: &str) -> bool {
+        self.groups.contains_key(group_name)
+    }
+
     /// Removes multiple groups from the published groups list.
     ///
     /// Each group name is converted to title case before processing.
