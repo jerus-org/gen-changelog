@@ -33,7 +33,7 @@
 ## Main Features
 
 - **Commit Categorization**: Uses [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) specification to automatically categorise commits and filter them for changelog inclusion
-- **Summary Counts**: Displays summary counts for each commit category in releases, including uncategorised (non-conventional) commits
+- **Summary Counts**: Displays a count for each group a release lists, so the counts match the commits shown. Commits in a group that is not published are not counted; uncategorised commits are counted under Miscellaneous when `--include-unrecognised-commits` lists them
 - **Detailed Commit Summaries**: Shows commit details for Added, Fixed, Changed, Performance, and Security categories
 - **Breaking Changes First**: Commits marked breaking (`!` or a `BREAKING CHANGE:` footer) are always listed first, under their own heading, whatever their type or the publish settings
 - **Security Classification**: Automatically classifies commits made to the dependency scope as Security commits, regardless of their conventional commit type
@@ -54,7 +54,7 @@ Or by configuring the dependencies manually in `Cargo.toml`:
 
 ```toml
 [dependencies]
-gen-changelog = "0.1.15"
+gen-changelog = "0.1.16"
 ```
 
 ### Default Configuration
@@ -275,6 +275,8 @@ gen-changelog generate [OPTIONS]
 | `--include-merge-commits`           | Include merge commits in the change log                                                                    | -                       |
 | `--include-unrecognised-commits`    | List commits with an unrecognised type, and commits that are not conventional commits, under Miscellaneous | -                       |
 
+The next version is a semantic version without a prefix, such as `1.2.3` or `1.3.0-rc.1`; any other value is rejected with an error and nothing is written. When the next version is not greater than the latest release in the change log, the change log is still generated and a warning is printed.
+
 ##### Examples
 
 Generate a changelog for the current repository:
@@ -362,6 +364,8 @@ gen-changelog recognizes the types named by the Conventional Commits specificati
 - **misc**: Anything else (`Miscellaneous`)
 
 Types are case-insensitive. Only `Added`, `Fixed`, `Changed`, `Performance` and `Security` are published by default; publish another group to list its commits (`--add-groups` takes the group name, for example `--add-groups reverted`, not the commit type), or add a group of your own for a type that is not listed here. Commits whose type no group lists are left out unless `include-unrecognised-commits` is set.
+
+A release whose commits are all left out, because their groups are not published or their types are not recognised, still has its section, with the line `No notable changes.`, so that every version is in the change log. A release with no commits at all has no section, except the version being released with `--next-version`, which always has one.
 
 `Security` is published without any entry in the configuration: a configuration with no `Security` group gets the default one, for the `security` and `dependency` types it does not already map elsewhere. Use `--remove-groups security` to leave it out.
 
