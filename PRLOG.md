@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.15] - 2026-12-21
 
 ### Fixed
 
@@ -867,7 +867,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#391]: https://github.com/jerus-org/gen-changelog/pull/391
 [#392]: https://github.com/jerus-org/gen-changelog/pull/392
 [#393]: https://github.com/jerus-org/gen-changelog/pull/393
-[Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...HEAD
+[0.1.15]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/jerus-org/gen-changelog/compare/v0.1.11...v0.1.12
