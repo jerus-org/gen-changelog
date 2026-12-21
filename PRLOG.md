@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - tags: recognise 10+ majors and pre-release hyphens(pr [#390])
 - deps: lock file maintenance(pr [#394])
 - deps: update dependency toolkit to v8.1.2(pr [#391])
+- deps: update serde packages(pr [#392])
 
 ## [0.1.14] - 2026-12-21
 
@@ -863,6 +864,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#390]: https://github.com/jerus-org/gen-changelog/pull/390
 [#394]: https://github.com/jerus-org/gen-changelog/pull/394
 [#391]: https://github.com/jerus-org/gen-changelog/pull/391
+[#392]: https://github.com/jerus-org/gen-changelog/pull/392
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...HEAD
 [0.1.14]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/jerus-org/gen-changelog/compare/v0.1.12...v0.1.13
