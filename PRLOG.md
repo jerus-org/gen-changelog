@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - keep every release section and its link(pr [#397])
+- derive audit ignores from deny.toml(pr [#398])
 
 ## [0.1.15] - 2026-12-21
 
@@ -874,6 +875,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#392]: https://github.com/jerus-org/gen-changelog/pull/392
 [#393]: https://github.com/jerus-org/gen-changelog/pull/393
 [#397]: https://github.com/jerus-org/gen-changelog/pull/397
+[#398]: https://github.com/jerus-org/gen-changelog/pull/398
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.15...HEAD
 [0.1.15]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...v0.1.14
