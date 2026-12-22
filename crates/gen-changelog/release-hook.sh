@@ -36,9 +36,21 @@ previous_versions="$(git show "HEAD:./${NAME}" 2>/dev/null \
 # Generate CHANGELOG.md. Remove any file left by an earlier attempt, so that
 # the checks below see only what this run wrote.
 rm -f "${NAME}"
+
+# The releases before the crate's own tags are releases of the crate, whose
+# files were at the repository root then, so no commit of theirs relates to it.
+# `--keep-earlier-releases` writes them. The generator may be older than the
+# release and not know the option, so pass it only when the help lists it.
+generate_help="$(gen-changelog generate --help 2>/dev/null || true)"
+options=()
+if [[ "${generate_help}" == *"--keep-earlier-releases"* ]]; then
+    options+=(--keep-earlier-releases)
+fi
+
 gen-changelog generate \
     --package "${PACKAGE}" \
     --display-summaries \
+    "${options[@]}" \
     --name "${NAME}" \
     --repository-dir "${REPO_DIR}" \
     --next-version "${VERSION}"

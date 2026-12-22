@@ -5,6 +5,7 @@ mod tag;
 
 use std::{
     cmp::min,
+    collections::HashSet,
     fmt::{Debug, Display},
     path::PathBuf,
 };
@@ -215,6 +216,11 @@ pub struct ChangeLogBuilder {
     include_merge_commits: bool,
     /// Whether to list unrecognised and non-conventional commits
     include_unrecognised_commits: bool,
+    /// Whether the releases before a package's own tags are written even when
+    /// no commit relates to the package
+    keep_earlier_releases: bool,
+    /// The names of those earlier releases' tags, as the repository gives them
+    earlier_releases: HashSet<String>,
     /// Reference links
     links: Vec<Link>,
     /// What the unreleased link compares with, kept so that the link can be
@@ -264,6 +270,8 @@ impl ChangeLogBuilder {
             summary_flag: bool::default(),
             include_merge_commits: bool::default(),
             include_unrecognised_commits: bool::default(),
+            keep_earlier_releases: bool::default(),
+            earlier_releases: HashSet::new(),
             config: ChangeLogConfig::default(),
             package_name: None,
             repository_root: None,
@@ -279,10 +287,25 @@ impl ChangeLogBuilder {
     ///
     /// A new `ChangeLog` instance with the current builder configuration.
     pub fn build(&self) -> ChangeLog {
+        // A link definition goes with its heading: a section that has no text
+        // has no definition either.
+        let written: HashSet<String> = self
+            .sections
+            .iter()
+            .filter(|section| section.is_written())
+            .map(Section::anchor)
+            .collect();
+        let links = self
+            .links
+            .iter()
+            .filter(|link| written.contains(link.anchor()))
+            .cloned()
+            .collect();
+
         ChangeLog {
             header: self.header.clone(),
             sections: self.sections.clone(),
-            links: self.links.clone(),
+            links,
             pkg_root: self.package_root(),
         }
     }
@@ -425,6 +448,21 @@ impl ChangeLogBuilder {
     /// default.
     pub fn with_include_merge_commits(&mut self, value: bool) -> &mut Self {
         self.include_merge_commits = value;
+        self
+    }
+
+    /// Whether the releases before a package's own tags are written even when
+    /// no commit relates to the package.
+    ///
+    /// With a package selected, a release tagged `<prefix><version>` before the
+    /// package's first own tag is kept as a release, but it is written only
+    /// when a commit in it relates to the package. A package whose directory
+    /// was adopted late, so that its earlier commits are elsewhere, has no
+    /// such commits; with this set, each of those releases has its heading, the
+    /// line `No notable changes.` and its link, so that every version of the
+    /// package is in its change log. The default is `false`.
+    pub fn with_keep_earlier_releases(&mut self, value: bool) -> &mut Self {
+        self.keep_earlier_releases = value;
         self
     }
 
@@ -587,6 +625,13 @@ impl ChangeLogBuilder {
                         &self.rust_package,
                     )?;
                     self.set_link(&setup);
+                }
+                // A release is in the change log whether or not a commit in it
+                // relates to the package. The exception is a plain release
+                // before the package's own tags, which may not be the
+                // package's: it is kept only when asked for.
+                if self.keep_earlier_releases || !self.earlier_releases.contains(tag.short_name()) {
+                    section.write_when_empty();
                 }
                 self.sections.push(section);
                 section_count += 1;
@@ -886,11 +931,14 @@ impl ChangeLogBuilder {
     ///
     /// - `Ok(Vec<Tag>)` - Vector of version tags sorted newest to oldest
     /// - `Err(Error)` - If tag processing fails
-    fn get_version_tags(&self, repository: &Repository) -> Result<Vec<Tag>, Error> {
+    fn get_version_tags(&mut self, repository: &Repository) -> Result<Vec<Tag>, Error> {
         let mut version_tags = self.version_tags_for(repository, self.config.release_pattern())?;
+        self.earlier_releases.clear();
         if let ReleasePattern::PackagePrefix(prefix) = self.config.release_pattern() {
             let earlier =
                 self.releases_before_the_package_tags_began(repository, prefix, &version_tags)?;
+            self.earlier_releases
+                .extend(earlier.iter().map(|tag| tag.short_name().to_string()));
             version_tags.extend(earlier);
         }
         version_tags.sort_by_key(|k| k.version().unwrap().clone());
@@ -1461,7 +1509,7 @@ mod tests {
         let (_td, repo) = fixture_repo_with_shadow_tags();
 
         // Default config uses ReleasePattern::Prefix("v").
-        let builder = ChangeLogBuilder::new();
+        let mut builder = ChangeLogBuilder::new();
 
         let tags = builder.get_version_tags(&repo).expect("version tags");
 
@@ -2785,9 +2833,38 @@ mod end_to_end_tests {
         assert_headings_and_links_match(&md);
     }
 
-    /// A summary leaves out a section with no commits, as without summaries.
+    /// A release that has no commit of its own is still a release, with its
+    /// heading and its link; an unreleased section with nothing in it has
+    /// neither.
     #[test]
-    fn a_summary_leaves_out_a_section_with_no_commits() {
+    fn a_release_with_no_commits_has_its_heading_and_link() {
+        let (_td, repo) = repo_with_tags(
+            &[
+                ("feat: first", Some("v0.1.0".to_string())),
+                ("fix: second", Some("v0.2.0".to_string())),
+            ],
+            Some("https://github.com/example/project.git"),
+        );
+        let head = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.tag_lightweight("v0.2.1", head.as_object(), false)
+            .unwrap();
+
+        for summary in [false, true] {
+            let md = render(&repo, summary);
+
+            assert!(
+                section(&md, "0.2.1").contains("No notable changes."),
+                "summary {summary}: {md}"
+            );
+            assert!(md.contains("[0.2.1]: "), "summary {summary}: {md}");
+            assert!(!md.contains("Unreleased"), "summary {summary}: {md}");
+            assert_headings_and_links_match(&md);
+        }
+    }
+
+    /// An unreleased section with no commits has no heading, with summaries too.
+    #[test]
+    fn an_empty_unreleased_section_is_left_out_with_summaries() {
         let (_td, repo) = repo_with_tags(
             &[
                 ("feat: first", Some("v0.1.0".to_string())),
