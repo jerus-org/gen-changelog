@@ -256,17 +256,7 @@ impl Section {
         }
 
         let group = match kind.to_lowercase().as_str() {
-            "chore" => {
-                if let Some(s) = commit.scope() {
-                    if s.as_str() == "deps" {
-                        "Security".to_string()
-                    } else {
-                        "Chore".to_string()
-                    }
-                } else {
-                    "Chore".to_string()
-                }
-            }
+            "chore" => "Chore".to_string(),
             _ => {
                 if let Some(g) = self.groups_mapping.get(&kind.to_lowercase()) {
                     g.clone()

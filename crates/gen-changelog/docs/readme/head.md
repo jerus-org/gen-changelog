@@ -36,5 +36,5 @@
 - **Summary Counts**: Displays a count for each group a release lists, so the counts match the commits shown. Commits in a group that is not published are not counted; uncategorised commits are counted under Miscellaneous when `--include-unrecognised-commits` lists them
 - **Detailed Commit Summaries**: Shows commit details for Added, Fixed, Changed, Performance, and Security categories
 - **Breaking Changes First**: Commits marked breaking (`!` or a `BREAKING CHANGE:` footer) are always listed first, under their own heading, whatever their type or the publish settings
-- **Security Classification**: Automatically classifies commits made to the dependency scope as Security commits, regardless of their conventional commit type
+- **Security Group**: Lists commits of the `security` and `dependency` types under Security, which is published by default. The scope of a commit does not choose its group, so a `chore(deps)` update is not a Security change
 - **Flexible Configuration**: Configurable mapping of commit types to headings, customizable heading display options, and optional commit summary counts
