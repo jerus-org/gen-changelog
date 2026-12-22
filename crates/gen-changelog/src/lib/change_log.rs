@@ -1646,7 +1646,8 @@ mod end_to_end_tests {
     #[test]
     fn commits_are_grouped_per_release_in_heading_order() {
         let (_td, repo) = repo_with_history(&[
-            "chore(deps): update a crate",
+            "security: close a hole",
+            "dependency: update a library",
             "docs: explain things",
             "feat: add a thing",
             "fix: mend a thing",
@@ -1671,10 +1672,40 @@ mod end_to_end_tests {
         assert!(added < fixed && fixed < security, "{release}");
         assert!(release.contains(" - feat: add a thing"), "{release}");
         assert!(
+            position(release, "### Security") < position(release, "dependency: update a library"),
+            "{release}"
+        );
+        assert!(
             !release.contains("explain things"),
             "unpublished group: {release}"
         );
         assert!(!release.contains("Breaking Changes"), "{release}");
+    }
+
+    /// The `deps` scope does not decide the group: the type does, so a routine
+    /// dependency update is not listed under Security.
+    #[test]
+    fn a_dependency_update_is_grouped_by_its_type() {
+        let (_td, repo) = repo_with_history(&[
+            "chore(deps): update a dev crate",
+            "fix(deps): update a crate",
+            "feat(deps): add a crate",
+            "release: 0.1.0",
+        ]);
+
+        let md = render(&repo, false);
+        let release = section(&md, "0.1.0");
+
+        assert!(!release.contains("### Security"), "{release}");
+        assert!(!release.contains("update a dev crate"), "{release}");
+        assert!(
+            position(release, "### Added") < position(release, "feat(deps): add a crate"),
+            "{release}"
+        );
+        assert!(
+            position(release, "### Fixed") < position(release, "fix(deps): update a crate"),
+            "{release}"
+        );
     }
 
     #[test]
@@ -2320,7 +2351,7 @@ mod end_to_end_tests {
         let (_td, repo) = repo_with_history(&[
             "FEAT: uppercase type",
             "Fix(core): capitalised type",
-            "Chore(DEPS): not a deps scope",
+            "Chore: tidy things",
             "Feat!: loud break",
             "release: 0.1.0",
         ]);
@@ -2329,8 +2360,8 @@ mod end_to_end_tests {
         let release = section(&md, "0.1.0");
 
         assert!(!release.contains("### Unknown"), "{release}");
-        // `Chore(DEPS)` is a plain chore (unpublished), not a `deps` security update.
-        assert!(!release.contains("Chore(DEPS)"), "{release}");
+        // `Chore` is a plain chore, which is unpublished.
+        assert!(!release.contains("Chore: tidy things"), "{release}");
         assert!(!release.contains("### Security"), "{release}");
         assert!(release.contains("FEAT: uppercase type"), "{release}");
         assert!(release.contains("Fix(core): capitalised type"), "{release}");

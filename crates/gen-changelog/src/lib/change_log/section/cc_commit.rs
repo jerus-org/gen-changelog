@@ -123,10 +123,6 @@ impl ConvCommit {
         self.kind.clone()
     }
 
-    pub(crate) fn scope(&self) -> Option<String> {
-        self.scope.clone()
-    }
-
     /// The summary line as written: the full `type(scope)!: description` form
     /// for a conventional commit, the bare summary for any other.
     pub(crate) fn title_as_string(&self) -> String {
