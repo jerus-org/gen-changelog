@@ -5,8 +5,6 @@
 # same ignore set.
 [advisories]
 ignore = [
-    # RUSTSEC-2026-0543: chrono is unmaintained (informational).
-    "RUSTSEC-2026-0543",
-    # RUSTSEC-2026-0542: humantime is unmaintained (informational).
+    # RUSTSEC-2026-0542: humantime is unmaintained (informational). Reaches the
     "RUSTSEC-2026-0542",
 ]
