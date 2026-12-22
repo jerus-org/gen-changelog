@@ -214,6 +214,117 @@ fn the_hook_fails_the_release_when_no_change_log_is_written() {
     assert_asked_for_the_package(&bin_dir);
 }
 
+/// As `workspace()`, but the crate was added after a release of the workspace:
+/// the plain tag `v0.0.1` is on a commit that touches nothing of the crate.
+fn workspace_with_an_earlier_release() -> TempDir {
+    let td = TempDir::new().expect("temp dir");
+    let root = td.path();
+    common::git(root, &["init", "-q", "."]);
+    common::git(
+        root,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/example/project.git",
+        ],
+    );
+    let commit = |message: &str, tag: Option<&str>| {
+        common::git(root, &["add", "."]);
+        common::git(root, &["commit", "-q", "-m", message]);
+        if let Some(tag) = tag {
+            common::git(root, &["tag", tag]);
+        }
+    };
+
+    write(&root.join("old.txt"), "before the crate\n");
+    commit("feat: before the crate", Some("v0.0.1"));
+    write(
+        &root.join("Cargo.toml"),
+        &format!("[workspace]\nmembers = [\"crates/{CRATE}\"]\nresolver = \"2\"\n"),
+    );
+    write(
+        &root.join(format!("crates/{CRATE}/Cargo.toml")),
+        &format!("[package]\nname = \"{CRATE}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+    );
+    write(&root.join(format!("crates/{CRATE}/src/lib.rs")), "\n");
+    for doc in [
+        "docs/readme/head.md",
+        "docs/readme/lib.md",
+        "docs/main.md",
+        "docs/readme/tail.md",
+    ] {
+        write(&root.join(format!("crates/{CRATE}/{doc}")), "text\n");
+    }
+    commit("feat: add the crate", Some(&format!("{CRATE}-v0.1.0")));
+    write(
+        &root.join(format!("crates/{CRATE}/src/lib.rs")),
+        "// changed\n",
+    );
+    commit("fix: change the crate", None);
+    td
+}
+
+/// The releases before the crate's own tags are releases of the crate, so the
+/// change log keeps them even though no commit of theirs relates to the crate.
+#[test]
+fn the_hook_keeps_the_releases_before_the_crate_tags() {
+    let td = workspace_with_an_earlier_release();
+    let bin_dir = Path::new(env!("CARGO_BIN_EXE_gen-changelog"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "hook failed: {stderr}");
+
+    let log = fs::read_to_string(td.path().join(format!("crates/{CRATE}/CHANGELOG.md"))).unwrap();
+    let earlier = log
+        .split("## [0.0.1]")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no section for 0.0.1: {log}"));
+    assert!(
+        earlier
+            .split("\n## [")
+            .next()
+            .unwrap()
+            .contains("No notable changes."),
+        "{log}"
+    );
+    assert!(log.contains("[0.0.1]: https://github.com/"), "{log}");
+    assert!(
+        log.contains("## [0.2.0]") && log.contains("## [0.1.0]"),
+        "{log}"
+    );
+}
+
+/// The hook runs the `gen-changelog` the CI toolkit provides, which may be
+/// older than the option it would like to pass; an older one is not given it.
+#[test]
+fn the_hook_does_not_pass_an_option_the_generator_lacks() {
+    let td = workspace_with_an_earlier_release();
+    let dir = TempDir::new().expect("temp dir");
+    let real = env!("CARGO_BIN_EXE_gen-changelog");
+    let script = dir.path().join("gen-changelog");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/bash\nprintf '%s\\n' \"$@\" >> \"$(dirname \"$0\")/calls\"\nfor a in \"$@\"; do\n  if [ \"$a\" = --keep-earlier-releases ]; then echo 'error: unexpected argument' >&2; exit 2; fi\ndone\nif [ \"$1 $2\" = 'generate --help' ]; then echo 'Usage: gen-changelog generate [OPTIONS]'; exit 0; fi\nexec {real} \"$@\"\n"
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let out = run_hook(&td, dir.path());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "hook failed: {stderr}");
+
+    let calls = fs::read_to_string(dir.path().join("calls")).expect("the stub was not run");
+    assert!(!calls.contains("--keep-earlier-releases"), "{calls}");
+    assert!(calls.lines().any(|l| l == "--package"), "{calls}");
+}
+
 /// A release must not lose the versions the shipped file already lists: the
 /// generator that ran may be older than the code being released.
 #[test]

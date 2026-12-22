@@ -58,6 +58,10 @@ pub(crate) struct GenerateCli {
     /// conventional commits, under Miscellaneous
     #[arg(long)]
     include_unrecognised_commits: bool,
+    /// with a package, write the releases before its own tags even when no
+    /// commit relates to the package
+    #[arg(long)]
+    keep_earlier_releases: bool,
 }
 
 impl GenerateCli {
@@ -99,6 +103,7 @@ impl GenerateCli {
         let change_log = change_log_builder
             .with_config(config)
             .with_summary_flag(self.display_summaries)
+            .with_keep_earlier_releases(self.keep_earlier_releases)
             .with_rust_package(rust_package)
             .with_package_name(self.package.clone())
             .with_repository_root(Some(repo_root))

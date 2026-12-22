@@ -63,6 +63,7 @@ gen-changelog generate [OPTIONS]
 | `--name <NAME>`                     | Name of the change log file                                                                                | `CHANGELOG.md`          |
 | `--include-merge-commits`           | Include merge commits in the change log                                                                    | -                       |
 | `--include-unrecognised-commits`    | List commits with an unrecognised type, and commits that are not conventional commits, under Miscellaneous | -                       |
+| `--keep-earlier-releases`           | With a package, write the releases before its own tags even if no commit relates to it                     | -                       |
 
 The next version is a semantic version without a prefix, such as `1.2.3` or `1.3.0-rc.1`; any other value is rejected with an error and nothing is written. When the next version is not greater than the latest release in the change log, the change log is still generated and a warning is printed.
 
@@ -154,7 +155,7 @@ gen-changelog recognizes the types named by the Conventional Commits specificati
 
 Types are case-insensitive. Only `Added`, `Fixed`, `Changed`, `Performance` and `Security` are published by default; publish another group to list its commits (`--add-groups` takes the group name, for example `--add-groups reverted`, not the commit type), or add a group of your own for a type that is not listed here. Commits whose type no group lists are left out unless `include-unrecognised-commits` is set.
 
-A release whose commits are all left out, because their groups are not published or their types are not recognised, still has its section, with the line `No notable changes.`, so that every version is in the change log. A release with no commits at all has no section, except the version being released with `--next-version`, which always has one.
+Every release has its section, and its link. A release with nothing to list, because its commits are all left out (their groups are not published or their types are not recognised) or because it has no commits, or none that relate to the package, has the line `No notable changes.` An unreleased section with nothing to list has neither a heading nor a link.
 
 `Security` is published without any entry in the configuration: a configuration with no `Security` group gets the default one, for the `security` and `dependency` types it does not already map elsewhere. Use `--remove-groups security` to leave it out.
 
@@ -162,7 +163,9 @@ A release whose commits are all left out, because their groups are not published
 
 With `--package <PACKAGE>` the releases are the tags named `<PACKAGE>-v<VERSION>`, so the `v<VERSION>` tags of the workspace and of other packages do not add releases, and the change log lists only the commits that relate to the package.
 
-Releases tagged `v<VERSION>` before the package's first own tag are kept, so a package that moved from workspace tags to its own tags keeps its earlier history. The rule is by version number: a `v<VERSION>` tag is an earlier release when its version is lower than the package's first own tag. A package added to a workspace later, at a higher version than the workspace's earlier releases, has no commits in those releases, so they have no section in its change log. A package with no tag of its own gets no releases.
+Releases tagged `v<VERSION>` before the package's first own tag are kept, so a package that moved from workspace tags to its own tags keeps its earlier history. The rule is by version number: a `v<VERSION>` tag is an earlier release when its version is lower than the package's first own tag. A package added to a workspace later, at a higher version than the workspace's earlier releases, has no commits in those releases, so they have no section, and no link, in its change log. A package with no tag of its own gets no releases.
+
+Whether the `v<VERSION>` releases before a package's first own tag are the package's cannot be told from the repository. A package whose directory was adopted late, such as a crate that moved into a workspace, made them when its files were elsewhere, so no commit of theirs relates to the package. Pass `--keep-earlier-releases` to give each of those releases its heading, with `No notable changes.`, and its link. The releases tagged by the package itself are always written.
 
 ### Logging
 

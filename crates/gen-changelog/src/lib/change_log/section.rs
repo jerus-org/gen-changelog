@@ -42,9 +42,9 @@ pub(crate) struct Section {
     groups_mapping: BTreeMap<String, String>,
     // commits in the section by group
     commits: BTreeMap<String, Vec<ConvCommit>>,
-    // the section of the version being released now: it is written even when
-    // it has no commits, so that the new version is in the change log
-    new_release: bool,
+    // the section is written even when it has no commits: the version being
+    // released now, and earlier releases that are asked for
+    always_written: bool,
 }
 
 impl Display for Section {
@@ -86,7 +86,7 @@ impl Section {
             include_unrecognised,
             groups_mapping: group_mapping.to_owned(),
             commits: Default::default(),
-            new_release: false,
+            always_written: false,
         }
     }
 
@@ -352,6 +352,26 @@ impl Section {
         &self.header
     }
 
+    /// Writes the section, with the placeholder, even when it has no commits.
+    pub(crate) fn write_when_empty(&mut self) {
+        self.always_written = true;
+    }
+
+    /// The anchor of the section's link definition: its version, or
+    /// `Unreleased`.
+    pub(crate) fn anchor(&self) -> String {
+        match self.tag.as_ref().and_then(Tag::version) {
+            Some(version) => version.to_string(),
+            None => "Unreleased".to_string(),
+        }
+    }
+
+    /// Whether the section has any text, so that it has a heading and its link
+    /// definition goes with it.
+    pub(crate) fn is_written(&self) -> bool {
+        !self.section_markdown().is_empty()
+    }
+
     /// Sets the version of the section, and returns whether `value` is a
     /// version. A value that is not one leaves the section Unreleased.
     pub(crate) fn set_version(&mut self, value: &str) -> bool {
@@ -363,7 +383,7 @@ impl Section {
 
         self.tag = Some(tag);
         self.header = header;
-        self.new_release = is_version;
+        self.always_written = is_version;
         is_version
     }
 }
@@ -392,7 +412,7 @@ impl Section {
         // has its section, so that every version is in the history.
         let has_commits = self.commits.values().any(|commits| !commits.is_empty());
         let nothing_to_list =
-            listed.is_empty() && self.tag.is_some() && (has_commits || self.new_release);
+            listed.is_empty() && self.tag.is_some() && (has_commits || self.always_written);
 
         let summary = if self.summary_flag {
             self.report_status(true)
