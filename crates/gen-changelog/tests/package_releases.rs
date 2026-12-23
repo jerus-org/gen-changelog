@@ -245,3 +245,20 @@ fn packages_tagged_on_one_commit_each_list_the_shared_change() {
         );
     }
 }
+
+/// A version in the file of yanked versions marks the release of the package
+/// whose tag carries it, whatever the package's tag prefix.
+#[test]
+fn a_yanked_release_of_the_package_is_marked() {
+    let td = workspace();
+    write(td.path(), "yanked.toml", "yanked = [\"1.0.0\"]\n");
+    let file = td.path().join("yanked.toml");
+
+    let md = change_log_of_b(&td, &["--yanked-file", file.to_str().unwrap()]);
+
+    let heading = md
+        .lines()
+        .find(|line| line.starts_with("## [1.0.0]"))
+        .unwrap_or_else(|| panic!("no heading for 1.0.0 in:\n{md}"));
+    assert!(heading.ends_with(" [YANKED]"), "{md}");
+}

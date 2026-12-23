@@ -342,6 +342,11 @@ impl Section {
         &self.header
     }
 
+    /// Marks the heading of the section `[YANKED]`.
+    pub(crate) fn mark_yanked(&mut self) {
+        self.header = self.header.yanked();
+    }
+
     /// Writes the section, with the placeholder, even when it has no commits.
     pub(crate) fn write_when_empty(&mut self) {
         self.always_written = true;

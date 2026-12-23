@@ -33,6 +33,9 @@ pub enum Error {
     /// Error from the cargo_crate
     #[error("cargo toml error: {0}")]
     CargoTomlError(#[from] cargo_toml::Error),
+    /// A yanked version is not a semantic version
+    #[error("yanked version `{0}` is not a semantic version: {1}")]
+    InvalidYankedVersion(String, String),
     // /// Error from the regex crate
     // #[error("Regex says: {0}")]
     // RegexError(#[from] regex::Error),

@@ -37,4 +37,5 @@
 - **Detailed Commit Summaries**: Shows commit details for Added, Fixed, Changed, Performance, and Security categories
 - **Breaking Changes First**: Commits marked breaking (`!` or a `BREAKING CHANGE:` footer) are always listed first, under their own heading, whatever their type or the publish settings
 - **Security Group**: Lists commits of the `security` and `dependency` types under Security, which is published by default. The scope of a commit does not choose its group, so a `chore(deps)` update is not a Security change
+- **Yanked Releases**: Marks the headings of yanked releases `[YANKED]`, from a file of versions that a person or a tool writes
 - **Flexible Configuration**: Configurable mapping of commit types to headings, customizable heading display options, and optional commit summary counts

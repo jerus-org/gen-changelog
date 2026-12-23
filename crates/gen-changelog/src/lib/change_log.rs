@@ -5,7 +5,7 @@ mod tag;
 
 use std::{
     cmp::min,
-    collections::HashSet,
+    collections::{BTreeSet, HashSet},
     fmt::{Debug, Display},
     path::PathBuf,
 };
@@ -15,10 +15,11 @@ use header::Header;
 use lazy_regex::{Lazy, Regex, lazy_regex};
 use link::Link;
 use section::{Section, WalkSetup};
+use semver::Version;
 use tag::Tag;
 
 use crate::{
-    ChangeLogConfig, Error,
+    ChangeLogConfig, Error, YankedReleases,
     change_log_config::{DisplaySections, ReleasePattern},
     package::RustPackage,
 };
@@ -221,6 +222,8 @@ pub struct ChangeLogBuilder {
     keep_earlier_releases: bool,
     /// The names of those earlier releases' tags, as the repository gives them
     earlier_releases: HashSet<String>,
+    /// The releases that were yanked
+    yanked_releases: YankedReleases,
     /// Reference links
     links: Vec<Link>,
     /// What the unreleased link compares with, kept so that the link can be
@@ -272,6 +275,7 @@ impl ChangeLogBuilder {
             include_unrecognised_commits: bool::default(),
             keep_earlier_releases: bool::default(),
             earlier_releases: HashSet::new(),
+            yanked_releases: YankedReleases::default(),
             config: ChangeLogConfig::default(),
             package_name: None,
             repository_root: None,
@@ -466,6 +470,17 @@ impl ChangeLogBuilder {
         self
     }
 
+    /// Sets the releases that were yanked.
+    ///
+    /// Each of them stays in the change log, and its heading is marked
+    /// `[YANKED]`, as Keep a Changelog asks. A version that is not a release of
+    /// the repository is reported in the log and has no other effect. By
+    /// default no release is yanked.
+    pub fn with_yanked_releases(&mut self, yanked_releases: YankedReleases) -> &mut Self {
+        self.yanked_releases = yanked_releases;
+        self
+    }
+
     /// Sets whether commits with an unrecognised type, and commits that are not
     /// conventional commits, are listed under `Miscellaneous`.
     ///
@@ -543,6 +558,14 @@ impl ChangeLogBuilder {
 
         let version_tags = self.get_version_tags(repository)?;
 
+        let releases: BTreeSet<Version> = version_tags
+            .iter()
+            .filter_map(|tag| tag.version().cloned())
+            .collect();
+        for version in self.yanked_releases.unmatched(&releases) {
+            log::warn!("yanked version {version} is not a release of this repository");
+        }
+
         let section_limit = match self.config.display_sections() {
             DisplaySections::All => min((version_tags.len() + 1) as u8, u8::MAX),
             DisplaySections::One => 1,
@@ -604,6 +627,12 @@ impl ChangeLogBuilder {
                     self.include_merge_commits,
                     self.include_unrecognised_commits,
                 );
+                if tag
+                    .version()
+                    .is_some_and(|version| self.yanked_releases.contains(version))
+                {
+                    section.mark_yanked();
+                }
 
                 let next_tag = peekable_tags.peek();
 
@@ -1706,6 +1735,69 @@ mod end_to_end_tests {
             position(release, "### Fixed") < position(release, "fix(deps): update a crate"),
             "{release}"
         );
+    }
+
+    fn render_with_yanked(repo: &Repository, summary: bool, yanked: &[&str]) -> String {
+        ChangeLog::builder()
+            .with_summary_flag(summary)
+            .with_yanked_releases(YankedReleases::new(yanked).expect("versions"))
+            .walk_repository(repo)
+            .expect("walk")
+            .build()
+            .to_string()
+    }
+
+    /// The heading line of the section for `version`.
+    fn heading_of<'a>(md: &'a str, version: &str) -> &'a str {
+        md.lines()
+            .find(|line| line.starts_with(&format!("## [{version}]")))
+            .unwrap_or_else(|| panic!("no heading for `{version}` in:\n{md}"))
+    }
+
+    /// Keep a Changelog: a yanked release stays, and its heading is marked
+    /// `[YANKED]`. Its link and its commits stay as they are.
+    #[test]
+    fn a_yanked_release_has_its_heading_marked() {
+        let (_td, repo) = repo_with_history(&[
+            "feat: add a thing",
+            "release: 0.1.0",
+            "fix: mend a thing",
+            "release: 0.2.0",
+            "feat: add another thing",
+        ]);
+
+        for summary in [false, true] {
+            let md = render_with_yanked(&repo, summary, &["0.1.0"]);
+
+            assert!(
+                heading_of(&md, "0.1.0").ends_with(" [YANKED]"),
+                "{summary}: {md}"
+            );
+            assert!(
+                !heading_of(&md, "0.2.0").contains("YANKED"),
+                "{summary}: {md}"
+            );
+            assert!(
+                !heading_of(&md, "Unreleased").contains("YANKED"),
+                "{summary}: {md}"
+            );
+            assert!(
+                section(&md, "0.1.0").contains("feat: add a thing"),
+                "{summary}: {md}"
+            );
+            assert!(md.contains("[0.1.0]: https://"), "{summary}: {md}");
+            assert_headings_and_links_match(&md);
+        }
+    }
+
+    /// Without a list nothing is marked.
+    #[test]
+    fn no_release_is_marked_without_a_list() {
+        let (_td, repo) = repo_with_history(&["feat: add a thing", "release: 0.1.0"]);
+
+        let md = render(&repo, false);
+
+        assert!(!md.contains("YANKED"), "{md}");
     }
 
     #[test]

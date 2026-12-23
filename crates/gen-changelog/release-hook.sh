@@ -33,6 +33,11 @@ echo "Rebuilt README.md from docs components"
 previous_versions="$(git show "HEAD:./${NAME}" 2>/dev/null \
     | sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' | sort -u || true)"
 
+# The versions the shipped file marks `[YANKED]`. A generator older than the
+# release ignores the file of yanked versions, so the marks are checked too.
+previous_yanked="$(git show "HEAD:./${NAME}" 2>/dev/null \
+    | sed -n 's/^## \[\([0-9][^]]*\)\].* \[YANKED\]$/\1/p' | sort -u || true)"
+
 # Generate CHANGELOG.md. Remove any file left by an earlier attempt, so that
 # the checks below see only what this run wrote.
 rm -f "${NAME}"
@@ -88,4 +93,13 @@ if [[ -n "${lost}" ]]; then
     exit 1
 fi
 
-echo "Checked ${NAME}: ${VERSION} present, no duplicate headings, no version lost"
+new_yanked="$(sed -n 's/^## \[\([0-9][^]]*\)\].* \[YANKED\]$/\1/p' "${NAME}" | sort -u)"
+lost_marks="$(comm -23 <(echo "${previous_yanked}") <(echo "${new_yanked}") | sed '/^$/d')"
+if [[ -n "${lost_marks}" ]]; then
+    echo "Error: ${NAME} has lost [YANKED] marks the previous file had:" >&2
+    echo "${lost_marks}" >&2
+    echo "Check that the generator reads the file of yanked versions. If a mark is meant to go, remove the mark from the committed ${NAME} first, in its own commit, and release again." >&2
+    exit 1
+fi
+
+echo "Checked ${NAME}: ${VERSION} present, no duplicate headings, no version or [YANKED] mark lost"

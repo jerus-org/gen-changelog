@@ -8,6 +8,7 @@ mod change_log;
 mod change_log_config;
 mod error;
 mod package;
+mod yanked_releases;
 
 #[cfg(test)]
 pub(crate) mod test_utils;
@@ -16,6 +17,7 @@ pub use change_log::{ChangeLog, ChangeLogBuilder, DEFAULT_CHANGELOG_FILENAME};
 pub use change_log_config::{ChangeLogConfig, ReleasePattern};
 pub use error::Error;
 pub use package::RustPackages;
+pub use yanked_releases::{DEFAULT_YANKED_FILENAME, YankedReleases};
 
 // Compiles the examples in the README source, so that they cannot go stale.
 #[cfg(doctest)]

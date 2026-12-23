@@ -29,6 +29,13 @@ impl From<&Option<Tag>> for SectionHeader {
     }
 }
 
+impl SectionHeader {
+    /// The heading with the `[YANKED]` mark Keep a Changelog asks for.
+    pub(crate) fn yanked(&self) -> Self {
+        SectionHeader(format!("{} [YANKED]", self.0))
+    }
+}
+
 impl Display for SectionHeader {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
