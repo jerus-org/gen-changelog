@@ -36,6 +36,9 @@ pub enum Error {
     /// A yanked version is not a semantic version
     #[error("yanked version `{0}` is not a semantic version: {1}")]
     InvalidYankedVersion(String, String),
+    /// An advisory template is not a valid regular expression
+    #[error("advisory template `{0}` is not a valid regular expression: {1}")]
+    InvalidAdvisoryTemplate(String, String),
     // /// Error from the regex crate
     // #[error("Regex says: {0}")]
     // RegexError(#[from] regex::Error),

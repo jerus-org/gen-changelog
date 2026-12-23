@@ -160,6 +160,21 @@ Every release has its section, and its link. A release with nothing to list, bec
 
 `Security` is published without any entry in the configuration: a configuration with no `Security` group gets the default one, for the `security` and `dependency` types it does not already map elsewhere. Use `--remove-groups security` to leave it out.
 
+A commit that names an advisory, in its subject or its body, is listed under `Security` whatever its type, as the commits that fix an advisory and the commits that accept one are what a reader of that section looks for: `fix(deps): bump crossbeam-epoch (RUSTSEC-2026-0204)` and `chore: update anyhow to fix CVE-2026-12345` are fixes, `chore(deny): accept RUSTSEC-2026-0001, dev-dependency only` is an accepted risk, and a commit that is not a Conventional Commit is listed the same way. An entry shows the subject of the commit, so write the reason for accepting an advisory in the subject. A commit that does not say why is still listed, and the reader cannot tell why it was accepted.
+
+The `advisory-templates` of the configuration file are the regular expressions that recognise an id. The defaults match `RUSTSEC-YYYY-NNNN`, `CVE-YYYY-NNNN` (four digits or more) and `GHSA-xxxx-xxxx-xxxx`, each as a whole word and in any case:
+
+```toml
+advisory-templates = [
+    '(?i)\bRUSTSEC-\d{4}-\d{4}\b',
+    '(?i)\bCVE-\d{4}-\d{4,}\b',
+    '(?i)\bGHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}\b',
+    '\bOSV-\d{4}-\d+\b',
+]
+```
+
+The list in the file replaces the default one, so to add an id format, keep the defaults and add yours, as above. An empty list, `advisory-templates = []`, turns the rule off. A template that is not a regular expression stops the run and is named in the error. A commit that is breaking stays under Breaking Changes. The rule lists a commit under the group named `Security`, and only when that group is published: with `--remove-groups security`, or with no group of that name, the commit stays in its own group.
+
 ### Packages
 
 With `--package <PACKAGE>` the releases are the tags named `<PACKAGE>-v<VERSION>`, so the `v<VERSION>` tags of the workspace and of other packages do not add releases, and the change log lists only the commits that relate to the package.

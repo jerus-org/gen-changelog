@@ -43,6 +43,14 @@ const DEFAULT_GROUPS: [(&str, &[&str; 2], bool); 15] = [
     ("Miscellaneous", &["misc", "misc"], false),
 ];
 
+/// The templates that recognise an advisory id, used when the configuration
+/// has none of its own.
+const DEFAULT_ADVISORY_TEMPLATES: [&str; 3] = [
+    r"(?i)\bRUSTSEC-\d{4}-\d{4}\b",
+    r"(?i)\bCVE-\d{4}-\d{4,}\b",
+    r"(?i)\bGHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}\b",
+];
+
 /// The conventional commit types of the default `Security` group.
 const SECURITY_TYPES: [&str; 2] = ["security", "dependency"];
 
@@ -288,12 +296,30 @@ pub struct ChangeLogConfig {
     /// They are left out by default.
     include_unrecognised_commits: bool,
 
+    /// Regular expressions that recognise an advisory id, such as
+    /// `RUSTSEC-2026-0001`, in the subject or body of a commit.
+    ///
+    /// A commit that matches one is listed under `Security` when that group is
+    /// published, whatever its type. The list replaces the default one, so an
+    /// empty list turns the rule off.
+    advisory_templates: Vec<String>,
+
     /// Pattern used to identify Git tags as release tags.
     ///
     /// This field is not serialized to/from configuration files and uses
     /// a default prefix of "v" for version tags.
     #[serde(skip)]
     release_pattern: ReleasePattern,
+}
+
+/// Fails on the first template that is not a valid regular expression.
+pub(crate) fn check_templates(templates: &[String]) -> Result<(), Error> {
+    for template in templates {
+        lazy_regex::regex::Regex::new(template)
+            .map_err(|e| Error::InvalidAdvisoryTemplate(template.clone(), e.to_string()))?;
+    }
+
+    Ok(())
 }
 
 impl Default for ChangeLogConfig {
@@ -347,6 +373,10 @@ impl Default for ChangeLogConfig {
             display_sections: DisplaySections::default(),
             include_merge_commits: false,
             include_unrecognised_commits: false,
+            advisory_templates: DEFAULT_ADVISORY_TEMPLATES
+                .iter()
+                .map(|t| t.to_string())
+                .collect(),
             release_pattern,
         }
     }
@@ -412,7 +442,10 @@ impl ChangeLogConfig {
     /// ```
     pub fn from_file<P: Into<PathBuf>>(path: P) -> Result<Self, Error> {
         let file = read_to_string(path.into())?;
-        Ok(toml::from_str::<ChangeLogConfig>(&file)?)
+        let config = toml::from_str::<ChangeLogConfig>(&file)?;
+        check_templates(&config.advisory_templates)?;
+
+        Ok(config)
     }
 
     /// Returns a reference to the ordered headings that will be displayed in
@@ -831,6 +864,30 @@ impl ChangeLogConfig {
             self.include_unrecognised_commits
         );
         self
+    }
+
+    /// The regular expressions that recognise an advisory id in a commit.
+    pub fn advisory_templates(&self) -> &[String] {
+        &self.advisory_templates
+    }
+
+    /// Replaces the regular expressions that recognise an advisory id in the
+    /// subject or body of a commit.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidAdvisoryTemplate`] names a template that is not a valid
+    /// regular expression; the templates are then left as they were.
+    pub fn set_advisory_templates<I, S>(&mut self, templates: I) -> Result<&mut Self, Error>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let templates: Vec<String> = templates.into_iter().map(Into::into).collect();
+        check_templates(&templates)?;
+        self.advisory_templates = templates;
+
+        Ok(self)
     }
 
     /// Sets whether merge commits should be included in the changelog.
@@ -1275,6 +1332,94 @@ cc-types = ["custom"]
             deserialized_config.display_sections,
             DisplaySections::All
         ));
+    }
+
+    #[test]
+    fn the_default_advisory_templates_recognise_the_common_ids() {
+        let config = ChangeLogConfig::default();
+        let set = lazy_regex::regex::RegexSet::new(config.advisory_templates()).unwrap();
+
+        for id in [
+            "fix: bump x (RUSTSEC-2026-0204)",
+            "fix: close CVE-2026-12345",
+            "fix: close CVE-2026-1234",
+            "fix: GHSA-abcd-1234-wxyz",
+            "fix: GHSA-ABCD-1234-WXYZ",
+            "fix: patch cve-2026-12345",
+            "fix: close rustsec-2026-0204",
+        ] {
+            assert!(set.is_match(id), "{id}");
+        }
+        for text in [
+            "fix: bump x",
+            "fix: RUSTSEC-26-1",
+            "fix: XRUSTSEC-2026-0204",
+            "fix: CVE-2026-123",
+            "fix: GHSA-abcd-1234",
+        ] {
+            assert!(!set.is_match(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_templates_of_a_file_replace_the_defaults() {
+        let (_dir, path) = create_temp_config_file("advisory-templates = ['OSV-\\d+']\n");
+
+        let config = ChangeLogConfig::from_file(path).unwrap();
+
+        assert_eq!(config.advisory_templates(), ["OSV-\\d+"]);
+    }
+
+    #[test]
+    fn an_empty_list_of_templates_is_kept() {
+        let (_dir, path) = create_temp_config_file("advisory-templates = []\n");
+
+        let config = ChangeLogConfig::from_file(path).unwrap();
+
+        assert!(config.advisory_templates().is_empty());
+    }
+
+    #[test]
+    fn a_file_without_templates_has_the_defaults() {
+        let (_dir, path) = create_temp_config_file("include-merge-commits = true\n");
+
+        let config = ChangeLogConfig::from_file(path).unwrap();
+
+        assert_eq!(config.advisory_templates().len(), 3);
+    }
+
+    #[test]
+    fn a_template_that_is_not_a_regular_expression_is_an_error() {
+        let (_dir, path) = create_temp_config_file("advisory-templates = ['RUSTSEC-(']\n");
+
+        let error = ChangeLogConfig::from_file(path).unwrap_err();
+
+        assert!(matches!(error, Error::InvalidAdvisoryTemplate(ref t, _) if t == "RUSTSEC-("));
+        assert!(error.to_string().contains("RUSTSEC-("), "{error}");
+    }
+
+    #[test]
+    fn the_templates_are_set_and_a_bad_one_changes_nothing() {
+        let mut config = ChangeLogConfig::default();
+
+        config.set_advisory_templates(["A-\\d+", "B-\\d+"]).unwrap();
+        assert_eq!(config.advisory_templates(), ["A-\\d+", "B-\\d+"]);
+
+        let error = config.set_advisory_templates(["C-\\d+", "("]).unwrap_err();
+        assert!(matches!(error, Error::InvalidAdvisoryTemplate(ref t, _) if t == "("));
+        assert_eq!(config.advisory_templates(), ["A-\\d+", "B-\\d+"]);
+    }
+
+    #[test]
+    fn the_templates_survive_a_round_trip_through_a_file() {
+        let mut config = ChangeLogConfig::default();
+        config.set_advisory_templates(["OSV-\\d+"]).unwrap();
+
+        let text = toml::to_string(&config).unwrap();
+
+        assert!(text.contains("advisory-templates"), "{text}");
+        let back: ChangeLogConfig = toml::from_str(&text).unwrap();
+        assert_eq!(back.advisory_templates(), ["OSV-\\d+"]);
     }
 
     #[test]

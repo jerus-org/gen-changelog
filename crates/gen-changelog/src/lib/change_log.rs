@@ -12,7 +12,7 @@ use std::{
 
 use git2::Repository;
 use header::Header;
-use lazy_regex::{Lazy, Regex, lazy_regex};
+use lazy_regex::{Lazy, Regex, lazy_regex, regex::RegexSet};
 use link::Link;
 use section::{Section, WalkSetup};
 use semver::Version;
@@ -20,7 +20,7 @@ use tag::Tag;
 
 use crate::{
     ChangeLogConfig, Error, YankedReleases,
-    change_log_config::{DisplaySections, ReleasePattern},
+    change_log_config::{DisplaySections, ReleasePattern, check_templates},
     package::RustPackage,
 };
 
@@ -332,6 +332,16 @@ impl ChangeLogBuilder {
         }
     }
 
+    /// The templates of the configuration, compiled. A configuration read from
+    /// a file or set through `set_advisory_templates` is checked already; one
+    /// read with serde alone is checked here.
+    fn advisories(&self) -> Result<Option<RegexSet>, Error> {
+        let templates = self.config.advisory_templates();
+        check_templates(templates)?;
+
+        Ok(RegexSet::new(templates).ok())
+    }
+
     /// Sets a custom configuration for changelog generation.
     ///
     /// The configuration controls various aspects of changelog generation
@@ -575,6 +585,7 @@ impl ChangeLogBuilder {
         let mut revwalk = repository.revwalk()?;
         revwalk.set_sorting(git2::Sort::TIME)?;
         let groups_mapping = self.config.groups_mapping();
+        let advisories = self.advisories()?;
 
         let mut current_section = Section::new(
             None,
@@ -583,7 +594,8 @@ impl ChangeLogBuilder {
             &groups_mapping,
             self.include_merge_commits,
             self.include_unrecognised_commits,
-        );
+        )
+        .with_advisories(&advisories);
 
         // Case where no release has been made - no version tags
         if version_tags.is_empty() {
@@ -626,7 +638,8 @@ impl ChangeLogBuilder {
                     &groups_mapping,
                     self.include_merge_commits,
                     self.include_unrecognised_commits,
-                );
+                )
+                .with_advisories(&advisories);
                 if tag
                     .version()
                     .is_some_and(|version| self.yanked_releases.contains(version))
@@ -1691,6 +1704,88 @@ mod end_to_end_tests {
             .expect("walk")
             .build()
             .to_string()
+    }
+
+    fn render_with_config(repo: &Repository, config: ChangeLogConfig) -> String {
+        ChangeLog::builder()
+            .with_config(config)
+            .walk_repository(repo)
+            .expect("walk")
+            .build()
+            .to_string()
+    }
+
+    const ADVISORY_HISTORY: [&str; 5] = [
+        "feat: add a thing",
+        "fix(deps): bump crossbeam-epoch (RUSTSEC-2026-0204)",
+        "fix: an ordinary fix",
+        "chore: update anyhow to fix CVE-2026-12345",
+        "release: 0.1.0",
+    ];
+
+    /// Keep a Changelog: `Security` is "in case of vulnerabilities". A commit
+    /// that names an advisory is listed there, whatever its type.
+    #[test]
+    fn a_commit_that_names_an_advisory_is_listed_under_security() {
+        let (_td, repo) = repo_with_history(&ADVISORY_HISTORY);
+
+        let md = render(&repo, false);
+
+        let release = section(&md, "0.1.0");
+        let security = &release[release.find("### Security").expect("Security heading")..];
+        assert!(security.contains("crossbeam-epoch"), "{md}");
+        assert!(security.contains("update anyhow"), "{md}");
+        assert!(!security.contains("an ordinary fix"), "{md}");
+        assert_eq!(1, release.matches("crossbeam-epoch").count(), "{md}");
+    }
+
+    #[test]
+    fn the_templates_of_the_configuration_decide_what_names_an_advisory() {
+        let (_td, repo) = repo_with_history(&ADVISORY_HISTORY);
+
+        let mut config = ChangeLogConfig::default();
+        config.set_advisory_templates(Vec::<String>::new()).unwrap();
+        let none = render_with_config(&repo, config);
+        assert!(!none.contains("### Security"), "{none}");
+
+        let mut config = ChangeLogConfig::default();
+        config.set_advisory_templates([r"\bCVE-\d{4}-\d+"]).unwrap();
+        let only_cve = render_with_config(&repo, config);
+        let security = &only_cve[only_cve.find("### Security").expect("Security heading")..];
+        assert!(security.contains("update anyhow"), "{only_cve}");
+        assert!(!security.contains("crossbeam-epoch"), "{only_cve}");
+    }
+
+    /// A configuration read with serde alone is not checked when it is read, so
+    /// the run that uses it stops at the template that is not valid.
+    #[test]
+    fn a_template_that_is_not_valid_stops_the_walk() {
+        let (_td, repo) = repo_with_history(&ADVISORY_HISTORY);
+        let config: ChangeLogConfig =
+            toml::from_str("advisory-templates = ['RUSTSEC-(']\n").expect("parsed");
+
+        let mut builder = ChangeLog::builder();
+        let result = builder.with_config(config).walk_repository(&repo);
+
+        assert!(
+            matches!(result, Err(Error::InvalidAdvisoryTemplate(ref t, _)) if t == "RUSTSEC-("),
+            "{:?}",
+            result.map(|_| ())
+        );
+    }
+
+    /// A user who discards `Security` keeps the commits in their own groups.
+    #[test]
+    fn discarding_security_keeps_the_commits_in_their_own_groups() {
+        let (_td, repo) = repo_with_history(&ADVISORY_HISTORY);
+
+        let mut config = ChangeLogConfig::default();
+        config.remove_commit_groups(&["security".to_string()]);
+        let md = render_with_config(&repo, config);
+
+        assert!(!md.contains("### Security"), "{md}");
+        let fixed = &md[md.find("### Fixed").expect("Fixed heading")..];
+        assert!(fixed.contains("crossbeam-epoch"), "{md}");
     }
 
     /// The heading line of the section for `version`.
