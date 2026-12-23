@@ -5,9 +5,30 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-23
+
+Summary: Breaking Changes[1], Added[1], Fixed[4], Testing[1]
+
+### Breaking Changes
+
+ - fix!: relate lock file changes to a package
+   RustPackage has a new public field, name, so code that
+   builds it with a struct literal must set it.
+
+### Added
+
+ - feat: mark yanked releases in the change log
+
+### Fixed
+
+ - fix: group dependency commits by their type
+ - fix: number new headings after the highest key
+ - fix: derive audit ignores from deny.toml
+ - fix: keep every release's section and its link
+
 ## [0.1.16] - 2026-12-21
 
-Summary: Fixed[8]
+Summary: Chore[1], Fixed[8]
 
 ### Fixed
 
@@ -272,6 +293,7 @@ Summary:
 
 Summary: 
 
+[0.2.0]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.1.16...gen-changelog-v0.2.0
 [0.1.16]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.1.15...gen-changelog-v0.1.16
 [0.1.15]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.1.14...gen-changelog-v0.1.15
 [0.1.14]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.1.13...gen-changelog-v0.1.14
