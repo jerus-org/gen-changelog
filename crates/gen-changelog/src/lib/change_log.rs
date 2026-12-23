@@ -1147,6 +1147,7 @@ mod tests {
         builder
             .with_header("Foo", &["desc"])
             .with_rust_package(Some(RustPackage {
+                name: "foo".to_string(),
                 root: "crates/foo".to_string(),
                 dependencies: Vec::new(),
             }))
