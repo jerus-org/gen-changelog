@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - derive audit ignores from deny.toml(pr [#398])
 - number new headings after the highest key(pr [#399])
 - group dependency commits by their type(pr [#402])
+- BREAKING: relate lock file changes to a package(pr [#406])
 
 ## [0.1.15] - 2026-12-21
 
@@ -885,6 +886,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#399]: https://github.com/jerus-org/gen-changelog/pull/399
 [#402]: https://github.com/jerus-org/gen-changelog/pull/402
 [#403]: https://github.com/jerus-org/gen-changelog/pull/403
+[#406]: https://github.com/jerus-org/gen-changelog/pull/406
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.15...HEAD
 [0.1.15]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...v0.1.14
