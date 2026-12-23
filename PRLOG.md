@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- mark yanked releases in the change log(pr [#403])
+
 ### Fixed
 
 - keep every release section and its link(pr [#397])
@@ -880,6 +884,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#398]: https://github.com/jerus-org/gen-changelog/pull/398
 [#399]: https://github.com/jerus-org/gen-changelog/pull/399
 [#402]: https://github.com/jerus-org/gen-changelog/pull/402
+[#403]: https://github.com/jerus-org/gen-changelog/pull/403
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.15...HEAD
 [0.1.15]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...v0.1.14
