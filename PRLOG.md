@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - mark yanked releases in the change log(pr [#403])
 
+### Changed
+
+- test-stop asserting on wall-clock time(pr [#407])
+
 ### Fixed
 
 - keep every release section and its link(pr [#397])
@@ -887,6 +891,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#402]: https://github.com/jerus-org/gen-changelog/pull/402
 [#403]: https://github.com/jerus-org/gen-changelog/pull/403
 [#406]: https://github.com/jerus-org/gen-changelog/pull/406
+[#407]: https://github.com/jerus-org/gen-changelog/pull/407
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.1.15...HEAD
 [0.1.15]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...v0.1.14
