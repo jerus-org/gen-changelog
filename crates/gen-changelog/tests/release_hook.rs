@@ -436,3 +436,56 @@ fn the_error_names_the_step_for_removing_a_version_on_purpose() {
         "{stderr}"
     );
 }
+
+/// A generator older than the code being released ignores the file of yanked
+/// versions, so a release must not lose the `[YANKED]` marks of the shipped file.
+#[test]
+fn the_hook_fails_the_release_when_a_yanked_mark_is_lost() {
+    let td = workspace();
+    commit_shipped_change_log(
+        &td,
+        "# Changelog\n\n## [0.1.0] - 2026-01-01 [YANKED]\n\n## [0.0.1] - 2025-12-01 [YANKED]\n",
+    );
+    let (_keep, bin_dir) = stub_generator(Some(
+        "# Changelog\n\n## [0.2.0] - 2026-01-02\n\n## [0.1.0] - 2026-01-01\n\n## [0.0.1] - 2025-12-01 [YANKED]",
+    ));
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "a lost mark passed: {stderr}");
+    assert!(
+        stderr.contains("Error: CHANGELOG.md has lost [YANKED] marks the previous file had"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("0.1.0"),
+        "the version is not named: {stderr}"
+    );
+    // The trace of the hook's own commands, before the error, names every
+    // version; only what follows the error is the report.
+    let report = stderr
+        .split("Error: CHANGELOG.md has lost [YANKED]")
+        .nth(1)
+        .unwrap();
+    assert!(
+        !report.contains("0.0.1"),
+        "a kept mark was reported as lost: {report}"
+    );
+    assert!(
+        stderr.contains("remove the mark from the committed CHANGELOG.md"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn the_hook_accepts_a_file_that_keeps_and_adds_yanked_marks() {
+    let td = workspace();
+    commit_shipped_change_log(&td, "# Changelog\n\n## [0.1.0] - 2026-01-01 [YANKED]\n");
+    let (_keep, bin_dir) = stub_generator(Some(
+        "# Changelog\n\n## [0.2.0] - 2026-01-02 [YANKED]\n\n## [0.1.0] - 2026-01-01 [YANKED]",
+    ));
+
+    let out = run_hook(&td, &bin_dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+}

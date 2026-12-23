@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use clap::Parser;
 use gen_changelog::{
     ChangeLog, ChangeLogConfig, DEFAULT_CHANGELOG_FILENAME, Error, ReleasePattern, RustPackages,
+    YankedReleases,
 };
 use git2::Repository;
 
@@ -62,6 +63,10 @@ pub(crate) struct GenerateCli {
     /// commit relates to the package
     #[arg(long)]
     keep_earlier_releases: bool,
+    /// path to a file listing the yanked versions (default: yanked.toml in
+    /// the current directory, if there is one)
+    #[arg(long)]
+    yanked_file: Option<String>,
 }
 
 impl GenerateCli {
@@ -99,11 +104,18 @@ impl GenerateCli {
             config.set_release_pattern(ReleasePattern::PackagePrefix("v".to_string()));
         }
 
+        let yanked_releases = if let Some(file) = &self.yanked_file {
+            YankedReleases::from_file(file)?
+        } else {
+            YankedReleases::from_file_or_default()?
+        };
+
         let mut change_log_builder = ChangeLog::builder();
         let change_log = change_log_builder
             .with_config(config)
             .with_summary_flag(self.display_summaries)
             .with_keep_earlier_releases(self.keep_earlier_releases)
+            .with_yanked_releases(yanked_releases)
             .with_rust_package(rust_package)
             .with_package_name(self.package.clone())
             .with_repository_root(Some(repo_root))

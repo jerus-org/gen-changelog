@@ -64,6 +64,7 @@ gen-changelog generate [OPTIONS]
 | `--include-merge-commits`           | Include merge commits in the change log                                                                    | -                       |
 | `--include-unrecognised-commits`    | List commits with an unrecognised type, and commits that are not conventional commits, under Miscellaneous | -                       |
 | `--keep-earlier-releases`           | With a package, write the releases before its own tags even if no commit relates to it                     | -                       |
+| `--yanked-file <YANKED_FILE>`       | List of yanked versions to mark in the change log; `yanked.toml` is read when it is there                  | `yanked.toml`           |
 
 The next version is a semantic version without a prefix, such as `1.2.3` or `1.3.0-rc.1`; any other value is rejected with an error and nothing is written. When the next version is not greater than the latest release in the change log, the change log is still generated and a warning is printed.
 
@@ -166,6 +167,24 @@ With `--package <PACKAGE>` the releases are the tags named `<PACKAGE>-v<VERSION>
 Releases tagged `v<VERSION>` before the package's first own tag are kept, so a package that moved from workspace tags to its own tags keeps its earlier history. The rule is by version number: a `v<VERSION>` tag is an earlier release when its version is lower than the package's first own tag. A package added to a workspace later, at a higher version than the workspace's earlier releases, has no commits in those releases, so they have no section, and no link, in its change log. A package with no tag of its own gets no releases.
 
 Whether the `v<VERSION>` releases before a package's first own tag are the package's cannot be told from the repository. A package whose directory was adopted late, such as a crate that moved into a workspace, made them when its files were elsewhere, so no commit of theirs relates to the package. Pass `--keep-earlier-releases` to give each of those releases its heading, with `No notable changes.`, and its link. The releases tagged by the package itself are always written.
+
+### Yanked releases
+
+A release that was yanked stays in the change log, and Keep a Changelog asks for its heading to carry a `[YANKED]` mark:
+
+```md
+## [0.1.3] - 2026-01-02 [YANKED]
+```
+
+The repository does not record which releases were yanked, so they are listed in a file of their own. The file is TOML with one key, `yanked`, a list of versions:
+
+```toml
+yanked = ["0.1.3", "0.2.0"]
+```
+
+Write each version as a semantic version without a prefix; build metadata is ignored, so `1.0.0` also names `1.0.0+5`. A value that is not one, and any key other than `yanked`, is an error. A person can write the file, or a tool can: one that asks a registry which versions were yanked could keep it up to date. gen-changelog only reads it.
+
+`yanked.toml` in the current directory is read when it exists, so a crate's file sits next to its `gen-changelog.toml`. `--yanked-file <PATH>` names another file, which must exist. A version that is not a release of the repository is reported as a warning and has no other effect. With `--package`, the versions are those of the package's own releases. The change log is generated again at each release from the file as it is then, so the marks stay.
 
 ### Logging
 
