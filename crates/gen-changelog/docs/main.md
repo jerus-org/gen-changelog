@@ -164,6 +164,16 @@ Every release has its section, and its link. A release with nothing to list, bec
 
 With `--package <PACKAGE>` the releases are the tags named `<PACKAGE>-v<VERSION>`, so the `v<VERSION>` tags of the workspace and of other packages do not add releases, and the change log lists only the commits that relate to the package.
 
+A commit relates to the package when any of these is true:
+
+- it changes a file under the package's directory;
+- its subject is an update of a crate the package lists, such as `fix(deps): update rust crate serde to 1.0.200`;
+- it changes the crates the package resolves to in the workspace `Cargo.lock`.
+
+The last rule covers the dependency changes that touch neither the package's directory nor the wording above, because a member usually inherits its versions from the workspace manifest: a lock file maintenance commit, a bump worded in another way, or a bump of a crate that a dependency of the package uses. The crates are read from the lock file on each side of the commit, as the package's dependencies, their dependencies and so on, including its development and build dependencies. The commit relates to the package when one of those crates is added, removed or has another version. A bump that reaches only another package, or that only changes a workspace member's own version, such as a release, does not relate to this one. A commit that changes the same crate for several packages appears in each of their change logs.
+
+Without a `Cargo.lock` in the repository, a commit that changes `[workspace.dependencies]` in the workspace `Cargo.toml` relates to every package, as the only record of a change in the dependencies a member inherits. With a lock file, only a change to the lock file relates a dependency change: a commit that edits `[workspace.dependencies]` and leaves the lock alone does not, and the commit that locks the change does. A lock file or manifest that cannot be read has its changes treated the same way, with a warning.
+
 Releases tagged `v<VERSION>` before the package's first own tag are kept, so a package that moved from workspace tags to its own tags keeps its earlier history. The rule is by version number: a `v<VERSION>` tag is an earlier release when its version is lower than the package's first own tag. A package added to a workspace later, at a higher version than the workspace's earlier releases, has no commits in those releases, so they have no section, and no link, in its change log. A package with no tag of its own gets no releases.
 
 Whether the `v<VERSION>` releases before a package's first own tag are the package's cannot be told from the repository. A package whose directory was adopted late, such as a crate that moved into a workspace, made them when its files were elsewhere, so no commit of theirs relates to the package. Pass `--keep-earlier-releases` to give each of those releases its heading, with `No notable changes.`, and its link. The releases tagged by the package itself are always written.

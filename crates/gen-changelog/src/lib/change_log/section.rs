@@ -1,7 +1,11 @@
 mod cc_commit;
 mod section_header;
 
-use std::{collections::BTreeMap, fmt::Display, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    fmt::Display,
+    path::{Path, PathBuf},
+};
 
 use git2::{Commit, Repository, Revwalk};
 
@@ -12,7 +16,7 @@ use crate::{
         tag::Tag,
     },
     change_log_config::heading_mgmt::HeadingMgmt,
-    package::RustPackage,
+    package::{RootFiles, RustPackage},
 };
 
 /// Heading for breaking commits: always rendered first, whatever the
@@ -168,7 +172,11 @@ impl Section {
                 let subject = summary.unwrap_or("***no subject***");
                 let files_in_commit = self.list_files_related_to_commit(&commit, repository);
 
-                if !rp.is_related_to_package(subject, files_in_commit) {
+                let root_files = self.root_files_around(&commit, repository, &files_in_commit);
+
+                if !rp.is_related_to_package(subject, files_in_commit.clone())
+                    && !rp.is_related_through_lock(&files_in_commit, &root_files)
+                {
                     log::debug!(
                         "commit {subject} not related to crate {:?}",
                         rp.root.split('/').next_back()
@@ -188,6 +196,36 @@ impl Section {
         }
 
         self
+    }
+
+    /// The text of the workspace `Cargo.lock` and `Cargo.toml` before and
+    /// after `commit`, read only when the commit changes one of them.
+    fn root_files_around(
+        &self,
+        commit: &Commit,
+        repository: &Repository,
+        files_in_commit: &[PathBuf],
+    ) -> RootFiles {
+        let touches = |name| files_in_commit.iter().any(|f| f == Path::new(name));
+        if !touches("Cargo.lock") && !touches("Cargo.toml") {
+            return RootFiles::default();
+        }
+
+        let text_in = |commit: &Commit, name: &str| {
+            let tree = commit.tree().ok()?;
+            let entry = tree.get_path(Path::new(name)).ok()?;
+            let blob = repository.find_blob(entry.id()).ok()?;
+            Some(String::from_utf8_lossy(blob.content()).into_owned())
+        };
+        let parent = commit.parent(0).ok();
+        let before = |name| parent.as_ref().and_then(|p| text_in(p, name));
+
+        RootFiles {
+            lock_before: before("Cargo.lock"),
+            lock_after: text_in(commit, "Cargo.lock"),
+            manifest_before: before("Cargo.toml"),
+            manifest_after: text_in(commit, "Cargo.toml"),
+        }
     }
 
     pub(crate) fn list_files_related_to_commit(
