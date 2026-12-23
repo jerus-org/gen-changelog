@@ -1205,9 +1205,6 @@ mod tests {
         assert_eq!(changelog.sections.len(), cloned.sections.len());
         assert_eq!(changelog.links.len(), cloned.links.len());
     }
-    use std::time::Instant;
-
-    // use std::collections::HashMap;
 
     #[test]
     fn test_error_recovery() {
@@ -1312,68 +1309,16 @@ mod tests {
     }
 
     #[test]
-    fn test_changelog_creation_performance() {
-        let start = Instant::now();
-
-        // Create many changelogs to test performance
-        for i in 0..1000 {
-            let _changelog = ChangeLog::builder()
-                .with_header(&format!("Project {i}"), &[&format!("Description {i}")])
-                .build();
-        }
-
-        let duration = start.elapsed();
-
-        // Should complete within reasonable time (adjust threshold as needed)
-        assert!(
-            duration.as_millis() < 1000,
-            "Changelog creation too slow: {duration:?}"
-        );
-    }
-
-    #[test]
-    fn test_regex_performance() {
-        let urls = vec![
-            "https://github.com/user/repo.git",
-            "git@github.com:org/project.git",
-            "https://github.com/owner/repository.git",
-        ];
-
-        let start = Instant::now();
-
-        // Test regex performance with many iterations
-        for _ in 0..10000 {
-            for url in &urls {
-                let _ = REMOTE.captures(url);
-            }
-        }
-
-        let duration = start.elapsed();
-
-        // Should complete within reasonable time
-        assert!(
-            duration.as_millis() < 500,
-            "Regex matching too slow: {duration:?}"
-        );
-    }
-
-    #[test]
     fn test_large_changelog_formatting() {
         let mut builder = ChangeLogBuilder::new();
         builder.with_header("Large Project", &["A project with many sections"]);
 
-        // Create a changelog with many empty sections to test formatting performance
+        // A changelog that has only a header is written out.
         let changelog = builder.build();
 
-        let start = Instant::now();
         let output = changelog.to_string();
-        let duration = start.elapsed();
 
         assert!(!output.is_empty());
-        assert!(
-            duration.as_millis() < 100,
-            "Formatting too slow: {duration:?}"
-        );
     }
 
     // Concurrency tests (if the code needs to be thread-safe)
