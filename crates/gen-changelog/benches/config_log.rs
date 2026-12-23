@@ -1,3 +1,5 @@
+use std::hint::black_box;
+
 use criterion::{Criterion, criterion_group, criterion_main};
 use gen_changelog::ChangeLog;
 use lazy_regex::{Lazy, Regex, lazy_regex};
@@ -25,6 +27,16 @@ fn benchmark_changelog_creation(c: &mut Criterion) {
     });
 }
 
+fn benchmark_changelog_formatting(c: &mut Criterion) {
+    let changelog = ChangeLog::builder()
+        .with_header("Test", &["Description"])
+        .build();
+
+    c.bench_function("changelog_formatting", |b| {
+        b.iter(|| black_box(&changelog).to_string())
+    });
+}
+
 fn benchmark_remote_regex(c: &mut Criterion) {
     let urls = vec![
         "https://github.com/user/repo.git",
@@ -44,6 +56,7 @@ fn benchmark_remote_regex(c: &mut Criterion) {
 criterion_group!(
     benches,
     benchmark_changelog_creation,
+    benchmark_changelog_formatting,
     benchmark_remote_regex
 );
 criterion_main!(benches);
