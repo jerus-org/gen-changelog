@@ -1,38 +1,9 @@
 //! The command line reports commits it leaves out, and lists them on request.
 
-use std::process::{Command, Output};
+use std::process::Command;
 
-use git2::{Repository, Signature};
-use tempfile::TempDir;
-
-fn repo(messages: &[&str]) -> TempDir {
-    let td = TempDir::new().expect("temp dir");
-    let repo = Repository::init(td.path()).expect("init");
-    let sig = Signature::now("Test User", "test@example.com").unwrap();
-    let tree = repo
-        .find_tree(repo.index().unwrap().write_tree().unwrap())
-        .unwrap();
-    let mut parent = None;
-    for message in messages {
-        let parents: Vec<_> = parent.iter().collect();
-        let oid = repo
-            .commit(Some("HEAD"), &sig, &sig, message, &tree, &parents)
-            .unwrap();
-        parent = Some(repo.find_commit(oid).unwrap());
-    }
-    td
-}
-
-fn generate(dir: &TempDir, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_gen-changelog"))
-        .args(["generate", "--no-save", "--show", "--repository-dir"])
-        .arg(dir.path())
-        .args(args)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .output()
-        .expect("run gen-changelog")
-}
+mod common;
+use common::generate;
 
 const HISTORY: [&str; 3] = [
     "feat: add a thing",
@@ -42,7 +13,7 @@ const HISTORY: [&str; 3] = [
 
 #[test]
 fn commits_left_out_are_reported_at_the_default_verbosity() {
-    let out = generate(&repo(&HISTORY), &[]);
+    let out = generate(&common::repo_with_messages(&HISTORY), &[]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
 
@@ -57,7 +28,10 @@ fn commits_left_out_are_reported_at_the_default_verbosity() {
 
 #[test]
 fn the_flag_lists_them_and_nothing_is_reported() {
-    let out = generate(&repo(&HISTORY), &["--include-unrecognised-commits"]);
+    let out = generate(
+        &common::repo_with_messages(&HISTORY),
+        &["--include-unrecognised-commits"],
+    );
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
 
@@ -73,7 +47,7 @@ fn the_flag_lists_them_and_nothing_is_reported() {
 
 #[test]
 fn the_configuration_file_turns_it_on() {
-    let dir = repo(&HISTORY);
+    let dir = common::repo_with_messages(&HISTORY);
     let config = dir.path().join("custom.toml");
 
     let saved = Command::new(env!("CARGO_BIN_EXE_gen-changelog"))

@@ -8,6 +8,7 @@ use std::{
 };
 
 use git2::{Commit, Repository, Revwalk};
+use lazy_regex::regex::RegexSet;
 
 use crate::{
     change_log::{
@@ -22,6 +23,9 @@ use crate::{
 /// Heading for breaking commits: always rendered first, whatever the
 /// configured headings, and only if the section has breaking commits.
 const BREAKING_HEADING: &str = "Breaking Changes";
+
+/// Heading for the commits that name an advisory, when it is published.
+const SECURITY_HEADING: &str = "Security";
 const MISCELLANEOUS_HEADING: &str = "Miscellaneous";
 /// Unpublished group for commits that are not listed anywhere.
 const UNKNOWN_GROUP: &str = "Unknown";
@@ -44,6 +48,8 @@ pub(crate) struct Section {
     include_merge_commits: bool,
     include_unrecognised: bool,
     groups_mapping: BTreeMap<String, String>,
+    // the templates that recognise an advisory id in a commit
+    advisories: Option<RegexSet>,
     // commits in the section by group
     commits: BTreeMap<String, Vec<ConvCommit>>,
     // the section is written even when it has no commits: the version being
@@ -89,9 +95,16 @@ impl Section {
             include_merge_commits,
             include_unrecognised,
             groups_mapping: group_mapping.to_owned(),
+            advisories: None,
             commits: Default::default(),
             always_written: false,
         }
+    }
+
+    /// The commits that match one of `advisories` are listed under `Security`.
+    pub(crate) fn with_advisories(mut self, advisories: &Option<RegexSet>) -> Self {
+        self.advisories = advisories.clone();
+        self
     }
 
     pub(crate) fn walk_repository(
@@ -287,19 +300,23 @@ impl Section {
         self.commits.get(UNKNOWN_GROUP).map_or(0, Vec::len)
     }
 
-    fn add_conventional_commit(&mut self, commit: &ConvCommit, kind: &str) {
+    fn add_conventional_commit(&mut self, commit: &ConvCommit, kind: &str, advisory: bool) {
         if commit.is_breaking() {
             self.add_commit_to_hashmap(BREAKING_HEADING, commit.clone());
             return;
         }
 
-        let group = match kind.to_lowercase().as_str() {
-            "chore" => "Chore".to_string(),
-            _ => {
-                if let Some(g) = self.groups_mapping.get(&kind.to_lowercase()) {
-                    g.clone()
-                } else {
-                    self.fallback_group()
+        let group = if self.lists_as_security(advisory) {
+            SECURITY_HEADING.to_string()
+        } else {
+            match kind.to_lowercase().as_str() {
+                "chore" => "Chore".to_string(),
+                _ => {
+                    if let Some(g) = self.groups_mapping.get(&kind.to_lowercase()) {
+                        g.clone()
+                    } else {
+                        self.fallback_group()
+                    }
                 }
             }
         };
@@ -307,23 +324,45 @@ impl Section {
         self.add_commit_to_hashmap(&group, commit.clone());
     }
 
-    fn add_non_conventional_commit(&mut self, commit: &ConvCommit) {
+    fn add_non_conventional_commit(&mut self, commit: &ConvCommit, advisory: bool) {
         if commit.is_breaking() {
             self.add_commit_to_hashmap(BREAKING_HEADING, commit.clone());
             return;
         }
 
-        let group = self.fallback_group();
+        let group = if self.lists_as_security(advisory) {
+            SECURITY_HEADING.to_string()
+        } else {
+            self.fallback_group()
+        };
 
         self.add_commit_to_hashmap(&group, commit.clone());
     }
 
+    /// A commit that names an advisory is listed under `Security`, but only
+    /// when that group is published: a user who discarded it keeps the commit
+    /// in its own group.
+    fn lists_as_security(&self, advisory: bool) -> bool {
+        advisory && self.headings.contains(SECURITY_HEADING)
+    }
+
+    /// Whether the subject or the body of a commit names an advisory.
+    fn names_an_advisory(&self, summary: Option<&str>, message: Option<&str>) -> bool {
+        self.advisories.as_ref().is_some_and(|templates| {
+            [summary, message]
+                .into_iter()
+                .flatten()
+                .any(|text| templates.is_match(text))
+        })
+    }
+
     pub(crate) fn add_commit(&mut self, summary: Option<&str>, message: Option<&str>) {
         let conventional_commit = ConvCommit::new(summary, message);
+        let advisory = self.names_an_advisory(summary, message);
         if let Some(k) = conventional_commit.kind() {
-            self.add_conventional_commit(&conventional_commit, &k);
+            self.add_conventional_commit(&conventional_commit, &k, advisory);
         } else {
-            self.add_non_conventional_commit(&conventional_commit);
+            self.add_non_conventional_commit(&conventional_commit, advisory);
         }
     }
 
@@ -744,5 +783,157 @@ mod unrecognised_tests {
             vec!["Added", "Fixed", "Miscellaneous"],
             heading_order(&[(1, "Added"), (3, "Fixed")])
         );
+    }
+}
+
+#[cfg(test)]
+mod advisory_tests {
+    //! A commit that names an advisory is listed under `Security` when that
+    //! group is published, whatever its type.
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    const DEFAULTS: [&str; 3] = [
+        r"\bRUSTSEC-\d{4}-\d{4}\b",
+        r"\bCVE-\d{4}-\d{4,}\b",
+        r"\bGHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}\b",
+    ];
+
+    fn section_with(headings: &[&str], templates: &[&str]) -> Section {
+        let headings: BTreeMap<u8, String> = headings
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (i as u8 + 1, h.to_string()))
+            .collect();
+        let mapping = BTreeMap::from([
+            ("feat".to_string(), "Added".to_string()),
+            ("fix".to_string(), "Fixed".to_string()),
+            ("chore".to_string(), "Chore".to_string()),
+        ]);
+        let advisories = RegexSet::new(templates).ok();
+
+        Section::new(None, &headings, true, &mapping, false, false).with_advisories(&advisories)
+    }
+
+    fn section() -> Section {
+        section_with(&["Added", "Fixed", "Security"], &DEFAULTS)
+    }
+
+    /// The commits listed under `heading`, as text.
+    fn under(md: &str, heading: &str) -> String {
+        let Some(start) = md.find(&format!("### {heading}")) else {
+            return String::new();
+        };
+        let rest = &md[start + 4..];
+        let end = rest.find("### ").unwrap_or(rest.len());
+        rest[..end].to_string()
+    }
+
+    #[test]
+    fn an_id_in_the_subject_lists_the_commit_under_security() {
+        let mut s = section();
+        s.add_commit(
+            Some("fix(deps): bump crossbeam-epoch (RUSTSEC-2026-0204)"),
+            None,
+        );
+        s.add_commit(Some("fix: an ordinary fix"), None);
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Security").contains("crossbeam-epoch"), "{md}");
+        assert!(!under(&md, "Fixed").contains("crossbeam-epoch"), "{md}");
+        assert!(under(&md, "Fixed").contains("an ordinary fix"), "{md}");
+        assert!(md.contains("Security[1]"), "{md}");
+    }
+
+    #[test]
+    fn an_id_in_the_body_lists_the_commit_under_security() {
+        let mut s = section();
+        s.add_commit(
+            Some("fix: update anyhow"),
+            Some("Fixes CVE-2026-12345 in the parser."),
+        );
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Security").contains("update anyhow"), "{md}");
+        assert!(!under(&md, "Fixed").contains("update anyhow"), "{md}");
+    }
+
+    #[test]
+    fn text_that_is_not_an_id_leaves_the_commit_where_it_is() {
+        let mut s = section();
+        s.add_commit(
+            Some("fix: bump x"),
+            Some("see RUSTSEC-26-1 and GHSA-ABCD-1234-WXYZ"),
+        );
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Fixed").contains("bump x"), "{md}");
+        assert!(!md.contains("### Security"), "{md}");
+    }
+
+    #[test]
+    fn a_type_that_is_not_published_does_not_hide_an_advisory_fix() {
+        let mut s = section();
+        s.add_commit(Some("chore(deps): bump y (GHSA-abcd-1234-wxyz)"), None);
+        s.add_commit(Some("chore: tidy"), None);
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Security").contains("bump y"), "{md}");
+        assert!(!md.contains("tidy"), "{md}");
+    }
+
+    #[test]
+    fn a_commit_that_is_not_conventional_is_listed_too() {
+        let mut s = section();
+        s.add_commit(Some("update anyhow to fix RUSTSEC-2026-0190"), None);
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Security").contains("update anyhow"), "{md}");
+    }
+
+    #[test]
+    fn a_breaking_commit_stays_under_breaking_changes() {
+        let mut s = section();
+        s.add_commit(Some("fix!: rework parsing (RUSTSEC-2026-0204)"), None);
+
+        let md = s.section_markdown();
+        assert!(
+            under(&md, "Breaking Changes").contains("rework parsing"),
+            "{md}"
+        );
+        assert!(!md.contains("### Security"), "{md}");
+        assert_eq!(1, md.matches("rework parsing").count(), "{md}");
+    }
+
+    #[test]
+    fn without_the_security_heading_the_commit_keeps_its_group() {
+        let mut s = section_with(&["Added", "Fixed"], &DEFAULTS);
+        s.add_commit(Some("fix: bump x (RUSTSEC-2026-0204)"), None);
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Fixed").contains("bump x"), "{md}");
+        assert!(!md.contains("### Security"), "{md}");
+    }
+
+    #[test]
+    fn no_templates_means_the_rule_is_off() {
+        let mut s = section_with(&["Added", "Fixed", "Security"], &[]);
+        s.add_commit(Some("fix: bump x (RUSTSEC-2026-0204)"), None);
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Fixed").contains("bump x"), "{md}");
+        assert!(!md.contains("### Security"), "{md}");
+    }
+
+    #[test]
+    fn a_template_of_the_user_recognises_another_id() {
+        let mut s = section_with(&["Added", "Fixed", "Security"], &[r"\bOSV-\d+\b"]);
+        s.add_commit(Some("fix: bump x (OSV-123)"), None);
+        s.add_commit(Some("fix: bump y (RUSTSEC-2026-0204)"), None);
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Security").contains("bump x"), "{md}");
+        assert!(under(&md, "Fixed").contains("bump y"), "{md}");
     }
 }

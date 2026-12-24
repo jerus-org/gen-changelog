@@ -2,9 +2,13 @@
 
 #![allow(dead_code, reason = "each test binary uses some of these")]
 
-use std::{path::Path, process::Command};
+use std::{
+    path::Path,
+    process::{Command, Output},
+};
 
 use git2::{Oid, Repository, Signature, Time, Tree};
+use tempfile::TempDir;
 
 /// Commits each `(message, tags)` in turn on top of the last, all with `tree`,
 /// `step_secs` apart, and puts an annotated tag for every name in `tags` on it.
@@ -47,4 +51,35 @@ pub fn git(dir: &Path, args: &[&str]) {
         .status()
         .expect("run git");
     assert!(status.success(), "git {args:?} failed");
+}
+
+/// A new repository with one commit for each message, oldest first, and no tags.
+pub fn repo_with_messages(messages: &[&str]) -> TempDir {
+    let td = TempDir::new().expect("temp dir");
+    let repo = Repository::init(td.path()).expect("init");
+    let sig = Signature::now("Test User", "test@example.com").unwrap();
+    let tree = repo
+        .find_tree(repo.index().unwrap().write_tree().unwrap())
+        .unwrap();
+    let mut parent = None;
+    for message in messages {
+        let parents: Vec<_> = parent.iter().collect();
+        let oid = repo
+            .commit(Some("HEAD"), &sig, &sig, message, &tree, &parents)
+            .unwrap();
+        parent = Some(repo.find_commit(oid).unwrap());
+    }
+    td
+}
+
+/// Runs `generate --no-save --show` on the repository in `dir`, with `args`.
+pub fn generate(dir: &TempDir, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_gen-changelog"))
+        .args(["generate", "--no-save", "--show", "--repository-dir"])
+        .arg(dir.path())
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .expect("run gen-changelog")
 }
