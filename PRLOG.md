@@ -6,6 +6,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- deps: update dependency toolkit to v8.1.3(pr [#413])
+- deps: update rust crate thiserror to 2.0.24(pr [#410])
+- deps: update rust crate uuid to 1.30.0(pr [#411])
+- deps: lock file maintenance(pr [#412])
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
@@ -892,6 +901,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#403]: https://github.com/jerus-org/gen-changelog/pull/403
 [#406]: https://github.com/jerus-org/gen-changelog/pull/406
 [#407]: https://github.com/jerus-org/gen-changelog/pull/407
+[#413]: https://github.com/jerus-org/gen-changelog/pull/413
+[#410]: https://github.com/jerus-org/gen-changelog/pull/410
+[#411]: https://github.com/jerus-org/gen-changelog/pull/411
+[#412]: https://github.com/jerus-org/gen-changelog/pull/412
+[Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/jerus-org/gen-changelog/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/jerus-org/gen-changelog/compare/v0.1.13...v0.1.14
