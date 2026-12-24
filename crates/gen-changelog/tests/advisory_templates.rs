@@ -1,13 +1,12 @@
 //! A commit that names an advisory is listed under `Security`, as the
 //! `advisory-templates` of the configuration file say.
 
-use std::{
-    fs,
-    process::{Command, Output},
-};
+use std::{fs, process::Command};
 
-use git2::{Repository, Signature};
 use tempfile::TempDir;
+
+mod common;
+use common::generate;
 
 const HISTORY: [&str; 4] = [
     "feat: add a thing",
@@ -17,32 +16,7 @@ const HISTORY: [&str; 4] = [
 ];
 
 fn repo() -> TempDir {
-    let td = TempDir::new().expect("temp dir");
-    let repo = Repository::init(td.path()).expect("init");
-    let sig = Signature::now("Test User", "test@example.com").unwrap();
-    let tree = repo
-        .find_tree(repo.index().unwrap().write_tree().unwrap())
-        .unwrap();
-    let mut parent = None;
-    for message in HISTORY {
-        let parents: Vec<_> = parent.iter().collect();
-        let oid = repo
-            .commit(Some("HEAD"), &sig, &sig, message, &tree, &parents)
-            .unwrap();
-        parent = Some(repo.find_commit(oid).unwrap());
-    }
-    td
-}
-
-fn generate(dir: &TempDir, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_gen-changelog"))
-        .args(["generate", "--no-save", "--show", "--repository-dir"])
-        .arg(dir.path())
-        .args(args)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .output()
-        .expect("run gen-changelog")
+    common::repo_with_messages(&HISTORY)
 }
 
 /// The configuration file the tool writes, with `edit` applied to its text.
