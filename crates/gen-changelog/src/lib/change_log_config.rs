@@ -375,7 +375,7 @@ impl Default for ChangeLogConfig {
             include_unrecognised_commits: false,
             advisory_templates: DEFAULT_ADVISORY_TEMPLATES
                 .iter()
-                .map(|t| t.to_string())
+                .map(ToString::to_string)
                 .collect(),
             release_pattern,
         }
