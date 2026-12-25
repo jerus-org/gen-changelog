@@ -336,6 +336,14 @@ impl ChangeLogBuilder {
     /// a file or set through `set_advisory_templates` is checked already; one
     /// read with serde alone is checked here.
     fn advisories(&self) -> Result<Option<RegexSet>, Error> {
+        for (kind, groups) in self.config.duplicate_types() {
+            log::warn!(
+                "the type `{kind}` is in the groups {}; its commits go to `{}`",
+                groups.join(", "),
+                groups.last().map_or("", String::as_str)
+            );
+        }
+
         let templates = self.config.advisory_templates();
         check_templates(templates)?;
 

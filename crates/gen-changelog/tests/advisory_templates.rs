@@ -1,12 +1,12 @@
 //! A commit that names an advisory is listed under `Security`, as the
 //! `advisory-templates` of the configuration file say.
 
-use std::{fs, process::Command};
+use std::fs;
 
 use tempfile::TempDir;
 
 mod common;
-use common::generate;
+use common::{config_file, generate};
 
 const HISTORY: [&str; 4] = [
     "feat: add a thing",
@@ -17,21 +17,6 @@ const HISTORY: [&str; 4] = [
 
 fn repo() -> TempDir {
     common::repo_with_messages(&HISTORY)
-}
-
-/// The configuration file the tool writes, with `edit` applied to its text.
-fn config_file(dir: &TempDir, edit: impl Fn(&str) -> String) -> String {
-    let path = dir.path().join("custom.toml");
-    let saved = Command::new(env!("CARGO_BIN_EXE_gen-changelog"))
-        .args(["config", "--save", "--file"])
-        .arg(&path)
-        .output()
-        .expect("run gen-changelog config");
-    assert!(saved.status.success());
-    let text = fs::read_to_string(&path).expect("read config");
-    fs::write(&path, edit(&text)).expect("write config");
-
-    path.to_str().unwrap().to_string()
 }
 
 /// The lines listed under `heading`.
