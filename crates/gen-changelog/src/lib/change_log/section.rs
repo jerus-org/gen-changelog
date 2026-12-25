@@ -528,8 +528,12 @@ impl Section {
                 commits
                     .iter()
                     .map(|c| {
-                        let description = c
-                            .breaking_description()
+                        let reason = if heading == SECURITY_HEADING {
+                            c.security_description()
+                        } else {
+                            c.breaking_description()
+                        };
+                        let description = reason
                             .map(|d| d.lines().map(|l| format!("   {l}\n")).collect::<String>())
                             .unwrap_or_default();
                         format!(" - {}\n{description}", c.title_as_string())
@@ -935,5 +939,96 @@ mod advisory_tests {
         let md = s.section_markdown();
         assert!(under(&md, "Security").contains("bump x"), "{md}");
         assert!(under(&md, "Fixed").contains("bump y"), "{md}");
+    }
+}
+
+#[cfg(test)]
+mod security_reason_tests {
+    //! The reason of a `Security:` footer is printed under the entry that is
+    //! listed under `Security`, as the description of a breaking change is.
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    fn section() -> Section {
+        let headings: BTreeMap<u8, String> = ["Added", "Fixed", "Security"]
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (i as u8 + 1, h.to_string()))
+            .collect();
+        let mapping = BTreeMap::from([("fix".to_string(), "Fixed".to_string())]);
+        let advisories = RegexSet::new([r"\bRUSTSEC-\d{4}-\d{4}\b"]).ok();
+
+        Section::new(None, &headings, true, &mapping, false, false).with_advisories(&advisories)
+    }
+
+    #[test]
+    fn the_reason_is_printed_under_the_security_entry() {
+        let mut s = section();
+        s.add_commit(
+            Some("chore(deny): accept RUSTSEC-2026-0001"),
+            Some("Long text that is not printed.\n\nSecurity: dev dependency only,\nnot reachable from the tool\n\nRefs: #1"),
+        );
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains(
+                " - chore(deny): accept RUSTSEC-2026-0001\n   dev dependency only,\n   not reachable from the tool\n"
+            ),
+            "{md}"
+        );
+        assert!(!md.contains("Long text"), "{md}");
+    }
+
+    #[test]
+    fn an_entry_without_the_footer_is_as_it_was() {
+        let mut s = section();
+        s.add_commit(Some("fix: bump x (RUSTSEC-2026-0204)"), Some("Some body"));
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains(" - fix: bump x (RUSTSEC-2026-0204)\n\n"),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn the_footer_of_an_entry_under_another_heading_is_not_printed() {
+        let mut s = section();
+        s.add_commit(Some("fix: tidy"), Some("Security: not about an advisory"));
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Fixed"), "{md}");
+        assert!(!md.contains("not about an advisory"), "{md}");
+    }
+
+    #[test]
+    fn a_breaking_commit_shows_its_breaking_description_only() {
+        let mut s = section();
+        s.add_commit(
+            Some("fix!: rework (RUSTSEC-2026-0204)"),
+            Some("BREAKING CHANGE: the old API is gone\n\nSecurity: a reason"),
+        );
+
+        let md = s.section_markdown();
+        assert!(md.contains("the old API is gone"), "{md}");
+        assert!(!md.contains("a reason"), "{md}");
+    }
+
+    #[test]
+    fn a_commit_routed_to_security_by_its_type_shows_the_reason_too() {
+        let headings: BTreeMap<u8, String> = [(1, "Security".to_string())].into();
+        let mapping = BTreeMap::from([("security".to_string(), "Security".to_string())]);
+        let mut s = Section::new(None, &headings, true, &mapping, false, false);
+        s.add_commit(
+            Some("security: harden the parser"),
+            Some("Security: no advisory id needed"),
+        );
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains(" - security: harden the parser\n   no advisory id needed\n"),
+            "{md}"
+        );
     }
 }
