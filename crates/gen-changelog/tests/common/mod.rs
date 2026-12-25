@@ -3,6 +3,7 @@
 #![allow(dead_code, reason = "each test binary uses some of these")]
 
 use std::{
+    fs,
     path::Path,
     process::{Command, Output},
 };
@@ -82,4 +83,19 @@ pub fn generate(dir: &TempDir, args: &[&str]) -> Output {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .output()
         .expect("run gen-changelog")
+}
+
+/// The configuration file the tool writes, with `edit` applied to its text.
+pub fn config_file(dir: &TempDir, edit: impl Fn(&str) -> String) -> String {
+    let path = dir.path().join("custom.toml");
+    let saved = Command::new(env!("CARGO_BIN_EXE_gen-changelog"))
+        .args(["config", "--save", "--file"])
+        .arg(&path)
+        .output()
+        .expect("run gen-changelog config");
+    assert!(saved.status.success());
+    let text = fs::read_to_string(&path).expect("read config");
+    fs::write(&path, edit(&text)).expect("write config");
+
+    path.to_str().unwrap().to_string()
 }

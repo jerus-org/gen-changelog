@@ -24,6 +24,9 @@ use crate::{
 /// configured headings, and only if the section has breaking commits.
 const BREAKING_HEADING: &str = "Breaking Changes";
 
+/// Heading for the chores that no group of the configuration places.
+const CHORE_HEADING: &str = "Chore";
+
 /// Heading for the commits that name an advisory, when it is published.
 const SECURITY_HEADING: &str = "Security";
 const MISCELLANEOUS_HEADING: &str = "Miscellaneous";
@@ -309,15 +312,12 @@ impl Section {
         let group = if self.lists_as_security(advisory) {
             SECURITY_HEADING.to_string()
         } else {
-            match kind.to_lowercase().as_str() {
-                "chore" => "Chore".to_string(),
-                _ => {
-                    if let Some(g) = self.groups_mapping.get(&kind.to_lowercase()) {
-                        g.clone()
-                    } else {
-                        self.fallback_group()
-                    }
-                }
+            let kind = kind.to_lowercase();
+            match self.groups_mapping.get(&kind) {
+                Some(group) => group.clone(),
+                // A chore the mapping does not place goes to its own group.
+                None if kind == "chore" => CHORE_HEADING.to_string(),
+                None => self.fallback_group(),
             }
         };
 
@@ -1030,5 +1030,75 @@ mod security_reason_tests {
             md.contains(" - security: harden the parser\n   no advisory id needed\n"),
             "{md}"
         );
+    }
+}
+
+#[cfg(test)]
+mod chore_tests {
+    //! The type `chore` follows the configured mapping like every other type,
+    //! and goes to `Chore` when the mapping has no entry for it.
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    fn section(headings: &[&str], mapping: &[(&str, &str)]) -> Section {
+        let headings: BTreeMap<u8, String> = headings
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (i as u8 + 1, h.to_string()))
+            .collect();
+        let mapping: BTreeMap<String, String> = mapping
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+
+        Section::new(None, &headings, true, &mapping, false, false)
+    }
+
+    #[test]
+    fn a_chore_mapped_to_another_group_is_listed_there() {
+        let mut s = section(&["Added", "Changed"], &[("chore", "Changed")]);
+        s.add_commit(Some("chore: tidy the parser"), None);
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Changed"), "{md}");
+        assert!(md.contains("chore: tidy the parser"), "{md}");
+    }
+
+    #[test]
+    fn the_type_is_matched_in_any_case() {
+        let mut s = section(&["Added", "Changed"], &[("chore", "Changed")]);
+        s.add_commit(Some("Chore: tidy the parser"), None);
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Changed"), "{md}");
+    }
+
+    #[test]
+    fn the_default_mapping_leaves_a_chore_unpublished() {
+        let mut s = section(&["Added"], &[("chore", "Chore")]);
+        s.add_commit(Some("chore: tidy the parser"), None);
+
+        let md = s.section_markdown();
+        assert!(!md.contains("tidy the parser"), "{md}");
+    }
+
+    #[test]
+    fn a_chore_with_no_mapping_goes_to_the_chore_group() {
+        let mut s = section(&["Added", "Chore"], &[]);
+        s.add_commit(Some("chore: tidy the parser"), None);
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Chore"), "{md}");
+        assert!(md.contains("chore: tidy the parser"), "{md}");
+    }
+
+    #[test]
+    fn a_chore_with_no_mapping_is_not_listed_when_chore_is_not_published() {
+        let mut s = section(&["Added", "Miscellaneous"], &[]);
+        s.add_commit(Some("chore: tidy the parser"), None);
+
+        let md = s.section_markdown();
+        assert!(!md.contains("tidy the parser"), "{md}");
     }
 }

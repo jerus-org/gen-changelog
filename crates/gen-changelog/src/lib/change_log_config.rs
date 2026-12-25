@@ -492,12 +492,40 @@ impl ChangeLogConfig {
     /// ```
     pub fn groups_mapping(&self) -> BTreeMap<String, String> {
         let mut groups_mapping = BTreeMap::new();
-        for g in self.groups.values() {
+        for g in self.groups_by_name() {
             for key in g.cc_types() {
                 groups_mapping.insert(key.to_lowercase(), g.name().to_string());
             }
         }
         groups_mapping
+    }
+
+    /// The groups in the order of their names, so that what a type in two
+    /// groups maps to does not depend on the order of a hash map.
+    fn groups_by_name(&self) -> Vec<&Group> {
+        let mut groups: Vec<&Group> = self.groups.values().collect();
+        groups.sort_by(|a, b| a.name().cmp(b.name()));
+        groups
+    }
+
+    /// The types that more than one group lists, each with the names of its
+    /// groups. The mapping sends such a type to the group whose name sorts
+    /// last.
+    pub(crate) fn duplicate_types(&self) -> Vec<(String, Vec<String>)> {
+        let mut owners: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for g in self.groups_by_name() {
+            for key in g.cc_types() {
+                let names = owners.entry(key.to_lowercase()).or_default();
+                if !names.iter().any(|n| n == g.name()) {
+                    names.push(g.name().to_string());
+                }
+            }
+        }
+
+        owners
+            .into_iter()
+            .filter(|(_, names)| names.len() > 1)
+            .collect()
     }
 
     /// Saves the configuration to a file or prints it to stdout.
@@ -1763,6 +1791,49 @@ cc-types = ["feat"]
         let mapping = config.groups_mapping();
         assert_eq!(mapping.get("security"), Some(&"Security".to_string()));
         assert_eq!(mapping.get("dependency"), Some(&"Security".to_string()));
+    }
+
+    /// A type in two groups goes to the group whose name sorts last, whatever
+    /// the order the groups were read in, so a run does not depend on a hash
+    /// seed.
+    #[test]
+    fn a_type_in_two_groups_goes_to_the_same_group_every_time() {
+        for _ in 0..64 {
+            let mut config = ChangeLogConfig::default();
+            config.add_group(Group::new_with_name_types_and_publish_flag(
+                "Changed",
+                &["refactor", "chore"],
+                true,
+            ));
+
+            let mapping = config.groups_mapping();
+
+            assert_eq!(mapping.get("chore"), Some(&"Chore".to_string()));
+            assert_eq!(mapping.get("refactor"), Some(&"Changed".to_string()));
+        }
+    }
+
+    #[test]
+    fn a_type_in_one_group_is_not_reported_as_a_duplicate() {
+        assert!(ChangeLogConfig::default().duplicate_types().is_empty());
+    }
+
+    #[test]
+    fn a_type_in_two_groups_is_reported_with_both_groups() {
+        let mut config = ChangeLogConfig::default();
+        config.add_group(Group::new_with_name_types_and_publish_flag(
+            "Changed",
+            &["refactor", "chore"],
+            true,
+        ));
+
+        assert_eq!(
+            vec![(
+                "chore".to_string(),
+                vec!["Changed".to_string(), "Chore".to_string()]
+            )],
+            config.duplicate_types()
+        );
     }
 
     #[test]
