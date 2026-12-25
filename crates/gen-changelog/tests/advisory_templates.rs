@@ -157,3 +157,26 @@ fn removing_the_security_group_keeps_the_commit_in_its_own_group() {
         "{stdout}"
     );
 }
+
+#[test]
+fn the_reason_of_a_security_footer_is_printed_under_the_entry() {
+    let dir = common::repo_with_messages(&[
+        "feat: add a thing",
+        "chore(deny): accept RUSTSEC-2026-0001\n\nA long account that is not printed.\n\nSecurity: dev dependency only,\nnot reachable from the tool",
+        "fix: an ordinary fix\n\nSecurity: not about an advisory",
+    ]);
+
+    let out = generate(&dir, &[]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+
+    assert!(out.status.success());
+    let security = under(&stdout, "Security");
+    assert!(
+        security.contains(
+            " - chore(deny): accept RUSTSEC-2026-0001\n   dev dependency only,\n   not reachable from the tool\n"
+        ),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("A long account"), "{stdout}");
+    assert!(!stdout.contains("not about an advisory"), "{stdout}");
+}

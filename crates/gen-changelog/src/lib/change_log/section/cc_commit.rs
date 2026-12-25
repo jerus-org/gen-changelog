@@ -99,20 +99,50 @@ impl ConvCommit {
     }
 
     /// The description of a `BREAKING CHANGE:` footer: the rest of its line and
-    /// the continuation lines up to a blank line or the next footer.
+    /// the continuation lines up to a blank line or the next footer. The token
+    /// is upper case, as Conventional Commits requires.
     pub(crate) fn breaking_description(&self) -> Option<String> {
+        self.footer_description(&["BREAKING CHANGE:", "BREAKING-CHANGE:"], false)
+    }
+
+    /// The reason of a `Security:` footer, read as a breaking description is.
+    /// The token is matched in any case, as git trailers are.
+    pub(crate) fn security_description(&self) -> Option<String> {
+        self.footer_description(&["Security:"], true)
+    }
+
+    /// The text of the first footer that starts with one of `tokens`.
+    fn footer_description(&self, tokens: &[&str], ignore_case: bool) -> Option<String> {
+        let starts_with = |line: &'_ str, token: &str| {
+            line.get(..token.len()).is_some_and(|start| {
+                if ignore_case {
+                    start.eq_ignore_ascii_case(token)
+                } else {
+                    start == token
+                }
+            })
+        };
+
         let mut lines = self.body.lines();
         let first = lines.find_map(|l| {
-            l.strip_prefix("BREAKING CHANGE:")
-                .or_else(|| l.strip_prefix("BREAKING-CHANGE:"))
+            tokens
+                .iter()
+                .find(|t| starts_with(l, t))
+                .map(|t| &l[t.len()..])
         })?;
 
         let description = std::iter::once(first.trim())
             .chain(
                 lines
-                    .take_while(|l| !l.trim().is_empty() && !FOOTER_TOKEN.is_match(l))
+                    .take_while(|l| {
+                        !l.trim().is_empty()
+                            && !FOOTER_TOKEN.is_match(l)
+                            && !l.starts_with("BREAKING CHANGE:")
+                            && !l.starts_with("BREAKING-CHANGE:")
+                    })
                     .map(str::trim),
             )
+            .filter(|l| !l.is_empty())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -293,9 +323,47 @@ mod tests {
     )]
     #[case(Some("BREAKING CHANGE: env vars\nReviewed-by: A"), Some("env vars"))]
     #[case(Some("BREAKING CHANGE:"), None)]
+    #[case(Some("BREAKING CHANGE:\n  env vars now win"), Some("env vars now win"))]
+    #[case(Some("breaking change: env vars"), None)]
     fn test_breaking_description(#[case] body: Option<&str>, #[case] expected: Option<&str>) {
         let c = ConvCommit::new(Some("feat!: x"), body);
         assert_eq!(expected.map(String::from), c.breaking_description());
+    }
+
+    #[rstest]
+    #[case(None, None)]
+    #[case(Some("Body only"), None)]
+    #[case(Some("Security: dev dependency only"), Some("dev dependency only"))]
+    #[case(
+        Some("Intro\n\nSecurity: not reachable\nfrom the tool\n\nRefs: #1"),
+        Some("not reachable\nfrom the tool")
+    )]
+    #[case(Some("Security: accepted\nReviewed-by: A"), Some("accepted"))]
+    #[case(Some("Security:"), None)]
+    #[case(
+        Some("security: any case is the footer"),
+        Some("any case is the footer")
+    )]
+    #[case(
+        Some("SECURITY: any case is the footer"),
+        Some("any case is the footer")
+    )]
+    #[case(
+        Some("Security: dev only\nBREAKING CHANGE: api gone"),
+        Some("dev only")
+    )]
+    #[case(
+        Some("Security: dev only\nBREAKING-CHANGE: api gone"),
+        Some("dev only")
+    )]
+    #[case(Some("Security:\n  dev dependency only"), Some("dev dependency only"))]
+    #[case(Some("Security:\n\nnot a continuation"), None)]
+    #[case(Some("Mentions Security: mid-line"), None)]
+    #[case(Some("Security: first\n\nSecurity: second"), Some("first"))]
+    #[case(Some("BREAKING CHANGE: gone"), None)]
+    fn test_security_description(#[case] body: Option<&str>, #[case] expected: Option<&str>) {
+        let c = ConvCommit::new(Some("chore(deny): accept RUSTSEC-2026-0001"), body);
+        assert_eq!(expected.map(String::from), c.security_description());
     }
 
     #[rstest]
