@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use clap::Parser;
 use gen_changelog::{
-    ChangeLog, ChangeLogConfig, DEFAULT_CHANGELOG_FILENAME, Error, ReleasePattern, RustPackages,
-    YankedReleases,
+    ChangeLog, ChangeLogConfig, DEFAULT_CHANGELOG_FILENAME, EntryPrefix, Error, ReleasePattern,
+    RustPackages, YankedReleases,
 };
 use git2::Repository;
 
@@ -59,6 +59,11 @@ pub(crate) struct GenerateCli {
     /// conventional commits, under Miscellaneous
     #[arg(long)]
     include_unrecognised_commits: bool,
+    /// what an entry shows of the `type(scope):` prefix of its commit; Breaking
+    /// Changes and Miscellaneous always keep the full subject (default: full, or the value of
+    /// `entry-prefix` in the configuration file)
+    #[arg(long, value_enum)]
+    entry_prefix: Option<EntryPrefixArg>,
     /// with a package, write the releases before its own tags even when no
     /// commit relates to the package
     #[arg(long)]
@@ -157,8 +162,32 @@ impl GenerateCli {
         if self.include_unrecognised_commits {
             config.set_include_unrecognised_commits(true);
         }
+        if let Some(prefix) = self.entry_prefix {
+            config.set_entry_prefix(prefix.into());
+        }
 
         log::debug!("{config:#?}");
         Ok(config)
+    }
+}
+
+/// The values of `--entry-prefix`.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum EntryPrefixArg {
+    /// the subject as written: `fix(cli): add a flag`
+    Full,
+    /// the scope without the type: `cli: add a flag`
+    Scope,
+    /// the description only: `add a flag`
+    None,
+}
+
+impl From<EntryPrefixArg> for EntryPrefix {
+    fn from(arg: EntryPrefixArg) -> Self {
+        match arg {
+            EntryPrefixArg::Full => EntryPrefix::Full,
+            EntryPrefixArg::Scope => EntryPrefix::Scope,
+            EntryPrefixArg::None => EntryPrefix::None,
+        }
     }
 }

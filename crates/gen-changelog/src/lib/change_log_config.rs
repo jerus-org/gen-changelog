@@ -124,6 +124,42 @@ const INCLUDE_UNRECOGNISED_COMMITS_COMMENT: &str = r#"# Controls whether commits
 # They are left out by default. Set to true to list them under Miscellaneous.
 "#;
 
+/// What an entry of the change log shows of the `type(scope):` prefix of its
+/// commit.
+///
+/// In a configuration file the setting is `entry-prefix`, written as `"full"`,
+/// `"scope"` or `"none"`.
+///
+/// # Examples
+///
+/// ```rust
+/// use gen_changelog::{ChangeLogConfig, EntryPrefix};
+///
+/// let mut config = ChangeLogConfig::default();
+/// assert_eq!(EntryPrefix::Full, config.entry_prefix());
+///
+/// config.set_entry_prefix(EntryPrefix::Scope);
+/// assert_eq!(EntryPrefix::Scope, config.entry_prefix());
+/// ```
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EntryPrefix {
+    /// The subject as written, `fix(cli): add a flag`.
+    #[default]
+    Full,
+    /// The scope without the type, `cli: add a flag`.
+    Scope,
+    /// The description only, `add a flag`.
+    None,
+}
+
+/// Documentation comment for entry-prefix in generated TOML
+const ENTRY_PREFIX_COMMENT: &str = r#"# What an entry shows of the `type(scope):` prefix of its commit.
+# "full" is the subject as written, `fix(cli): add a flag`; "scope" keeps the
+# scope, `cli: add a flag`; "none" is the description only, `add a flag`.
+# Entries under Breaking Changes and Miscellaneous always keep the full subject.
+"#;
+
 /// Configures how many changelog sections to display in the generated output.
 ///
 /// Each section typically represents a version or release, with the
@@ -335,6 +371,12 @@ pub struct ChangeLogConfig {
     /// list replaces the default one, so an empty list turns the rule off.
     dependency_collapse: Vec<String>,
 
+    /// What an entry shows of the `type(scope):` prefix of its commit.
+    ///
+    /// The subject as written by default. Entries under `Breaking Changes` and
+    /// `Miscellaneous` always keep it.
+    entry_prefix: EntryPrefix,
+
     /// Pattern used to identify Git tags as release tags.
     ///
     /// This field is not serialized to/from configuration files and uses
@@ -431,6 +473,7 @@ impl Default for ChangeLogConfig {
                 .iter()
                 .map(ToString::to_string)
                 .collect(),
+            entry_prefix: EntryPrefix::Full,
             release_pattern,
         }
     }
@@ -635,6 +678,9 @@ impl ChangeLogConfig {
         }
         if let Some(idx) = toml_string.find("include-unrecognised-commits") {
             toml_string.insert_str(idx, INCLUDE_UNRECOGNISED_COMMITS_COMMENT)
+        }
+        if let Some(idx) = toml_string.find("entry-prefix") {
+            toml_string.insert_str(idx, ENTRY_PREFIX_COMMENT)
         }
 
         if let Some(f) = file {
@@ -995,6 +1041,19 @@ impl ChangeLogConfig {
             "Include unrecognised commits: `{}`",
             self.include_unrecognised_commits
         );
+        self
+    }
+
+    /// What an entry shows of the `type(scope):` prefix of its commit.
+    pub fn entry_prefix(&self) -> EntryPrefix {
+        self.entry_prefix
+    }
+
+    /// Sets what an entry shows of the `type(scope):` prefix of its commit.
+    /// Entries under `Breaking Changes` and `Miscellaneous` always keep the
+    /// full subject.
+    pub fn set_entry_prefix(&mut self, prefix: EntryPrefix) -> &mut Self {
+        self.entry_prefix = prefix;
         self
     }
 
@@ -2285,5 +2344,60 @@ cc-types = ["feat"]
         let back = ChangeLogConfig::from_file(&file).unwrap();
 
         assert_eq!(back.dependency_collapse(), [r"^bump (?P<crate>\S+)$"]);
+    }
+
+    #[test]
+    fn the_entry_prefix_is_full_by_default() {
+        assert_eq!(EntryPrefix::Full, ChangeLogConfig::default().entry_prefix());
+    }
+
+    #[test]
+    fn a_file_without_the_key_has_the_full_prefix() {
+        let (_dir, file) = create_temp_config_file("include-merge-commits = false\n");
+
+        let config = ChangeLogConfig::from_file(&file).unwrap();
+
+        assert_eq!(EntryPrefix::Full, config.entry_prefix());
+    }
+
+    #[test]
+    fn the_entry_prefix_is_read_from_a_file_and_survives_a_round_trip() {
+        for (text, prefix) in [
+            ("full", EntryPrefix::Full),
+            ("scope", EntryPrefix::Scope),
+            ("none", EntryPrefix::None),
+        ] {
+            let (_dir, file) = create_temp_config_file(&format!("entry-prefix = \"{text}\"\n"));
+            let config = ChangeLogConfig::from_file(&file).unwrap();
+            assert_eq!(prefix, config.entry_prefix(), "{text}");
+
+            let saved = toml::to_string(&config).unwrap();
+            assert!(
+                saved.contains(&format!("entry-prefix = \"{text}\"")),
+                "{saved}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_value_that_is_not_an_entry_prefix_names_the_allowed_values() {
+        let (_dir, file) = create_temp_config_file("entry-prefix = \"short\"\n");
+
+        let error = ChangeLogConfig::from_file(&file).unwrap_err().to_string();
+
+        assert!(error.contains("short"), "{error}");
+        assert!(
+            error.contains("`full`") && error.contains("`scope`") && error.contains("`none`"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn the_entry_prefix_is_set() {
+        let mut config = ChangeLogConfig::default();
+
+        config.set_entry_prefix(EntryPrefix::None);
+
+        assert_eq!(EntryPrefix::None, config.entry_prefix());
     }
 }

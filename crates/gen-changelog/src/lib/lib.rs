@@ -14,7 +14,7 @@ mod yanked_releases;
 pub(crate) mod test_utils;
 
 pub use change_log::{ChangeLog, ChangeLogBuilder, DEFAULT_CHANGELOG_FILENAME};
-pub use change_log_config::{ChangeLogConfig, ReleasePattern};
+pub use change_log_config::{ChangeLogConfig, EntryPrefix, ReleasePattern};
 pub use error::Error;
 pub use package::RustPackages;
 pub use yanked_releases::{DEFAULT_YANKED_FILENAME, YankedReleases};

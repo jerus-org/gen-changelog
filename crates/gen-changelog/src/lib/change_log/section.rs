@@ -12,6 +12,7 @@ use git2::{Commit, Repository, Revwalk};
 use lazy_regex::regex::{Regex, RegexSet};
 
 use crate::{
+    EntryPrefix,
     change_log::{
         Error,
         section::{cc_commit::ConvCommit, section_header::SectionHeader},
@@ -61,6 +62,8 @@ pub(crate) struct Section {
     dependency_scopes: Vec<String>,
     // the patterns that recognise a dependency update to list once
     dependency_collapse: Vec<Regex>,
+    // what an entry shows of the `type(scope):` prefix of its commit
+    entry_prefix: EntryPrefix,
     // commits in the section by group
     commits: BTreeMap<String, Vec<ConvCommit>>,
     // the section is written even when it has no commits: the version being
@@ -109,6 +112,7 @@ impl Section {
             advisories: None,
             dependency_scopes: Vec::new(),
             dependency_collapse: Vec::new(),
+            entry_prefix: EntryPrefix::Full,
             commits: Default::default(),
             always_written: false,
         }
@@ -135,6 +139,13 @@ impl Section {
     /// one that is not a regular expression is left out.
     pub(crate) fn with_dependency_collapse(mut self, patterns: &[String]) -> Self {
         self.dependency_collapse = patterns.iter().filter_map(|p| Regex::new(p).ok()).collect();
+        self
+    }
+
+    /// The entries show the prefix that `prefix` keeps, except under
+    /// `Breaking Changes` and `Miscellaneous`, which keep the full subject.
+    pub(crate) fn with_entry_prefix(mut self, prefix: EntryPrefix) -> Self {
+        self.entry_prefix = prefix;
         self
     }
 
@@ -564,6 +575,17 @@ impl Section {
         (heading == BREAKING_HEADING || self.headings.contains(heading)) && !commits.is_empty()
     }
 
+    /// The title of an entry: the full subject under `Breaking Changes` and
+    /// `Miscellaneous`, which do not name a type, and what the setting keeps
+    /// under any other heading.
+    fn entry_title(&self, heading: &str, commit: &ConvCommit) -> String {
+        if heading == BREAKING_HEADING || heading == MISCELLANEOUS_HEADING {
+            commit.title_as_string()
+        } else {
+            commit.title_with(self.entry_prefix)
+        }
+    }
+
     fn commits_markdown(&self, heading: &str, commits: &[ConvCommit]) -> Option<String> {
         if !self.is_listed(heading, commits) {
             None
@@ -575,7 +597,12 @@ impl Section {
                 "### {heading}\n\n{}\n",
                 lines
                     .iter()
-                    .map(|l| format!(" - {l}\n"))
+                    .map(|line| match line {
+                        collapse::Line::Entry(index) => {
+                            format!(" - {}\n", self.entry_title(heading, &commits[*index]))
+                        }
+                        collapse::Line::Combined(text) => format!(" - {text}\n"),
+                    })
                     .collect::<String>()
             ))
         } else {
@@ -592,7 +619,7 @@ impl Section {
                         let description = reason
                             .map(|d| d.lines().map(|l| format!("   {l}\n")).collect::<String>())
                             .unwrap_or_default();
-                        format!(" - {}\n{description}", c.title_as_string())
+                        format!(" - {}\n{description}", self.entry_title(heading, c))
                     })
                     .collect::<String>()
             ))
@@ -1511,6 +1538,231 @@ mod collapse_tests {
 
         assert!(
             md.contains("Updated dependencies: clap 4.6.7, uuid 1.29.0"),
+            "{md}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod entry_prefix_tests {
+    //! An entry shows the prefix the setting keeps, and the entries under
+    //! `Breaking Changes` keep the full subject.
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use crate::ChangeLogConfig;
+
+    const PATTERN: &str =
+        r"^\w+(?:\([^)]*\))?: update rust crate (?P<crate>\S+) to (?P<version>\S+)$";
+
+    fn section_with(prefix: EntryPrefix) -> Section {
+        let headings: BTreeMap<u8, String> = ["Added", "Fixed", "Security", "Dependencies"]
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (i as u8 + 1, h.to_string()))
+            .collect();
+        let mapping = BTreeMap::from([
+            ("feat".to_string(), "Added".to_string()),
+            ("fix".to_string(), "Fixed".to_string()),
+        ]);
+        let advisories = RegexSet::new([r"\bRUSTSEC-\d{4}-\d{4}\b"]).ok();
+        let scopes = ["deps".to_string()];
+
+        Section::new(None, &headings, true, &mapping, false, true)
+            .with_advisories(&advisories)
+            .with_dependency_scopes(&scopes)
+            .with_dependency_collapse(&[PATTERN.to_string()])
+            .with_entry_prefix(prefix)
+    }
+
+    fn under(md: &str, heading: &str) -> String {
+        let Some(start) = md.find(&format!("### {heading}\n")) else {
+            return String::new();
+        };
+        let rest = &md[start + 4..];
+        let end = rest.find("### ").unwrap_or(rest.len());
+        rest[..end].to_string()
+    }
+
+    fn markdown(prefix: EntryPrefix, commits: &[(&str, Option<&str>)]) -> String {
+        let mut s = section_with(prefix);
+        for (summary, body) in commits {
+            s.add_commit(Some(summary), *body);
+        }
+        s.section_markdown()
+    }
+
+    #[test]
+    fn full_lists_the_subject_as_written() {
+        let md = markdown(EntryPrefix::Full, &[("fix(cli): add a flag", None)]);
+
+        assert!(
+            under(&md, "Fixed").contains(" - fix(cli): add a flag\n"),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn scope_keeps_the_scope_and_drops_the_type() {
+        let md = markdown(
+            EntryPrefix::Scope,
+            &[("fix(cli): add a flag", None), ("feat: add a thing", None)],
+        );
+
+        assert!(under(&md, "Fixed").contains(" - cli: add a flag\n"), "{md}");
+        assert!(under(&md, "Added").contains(" - add a thing\n"), "{md}");
+    }
+
+    #[test]
+    fn none_lists_the_description_only() {
+        let md = markdown(EntryPrefix::None, &[("fix(cli): add a flag", None)]);
+
+        assert!(under(&md, "Fixed").contains(" - add a flag\n"), "{md}");
+    }
+
+    #[test]
+    fn breaking_changes_keep_the_full_subject_whatever_the_setting() {
+        for prefix in [EntryPrefix::Full, EntryPrefix::Scope, EntryPrefix::None] {
+            let md = markdown(
+                prefix,
+                &[(
+                    "fix(cli)!: drop a flag",
+                    Some("BREAKING CHANGE: it is gone"),
+                )],
+            );
+
+            let breaking = under(&md, "Breaking Changes");
+            assert!(
+                breaking.contains(" - fix(cli)!: drop a flag\n"),
+                "{prefix:?}: {md}"
+            );
+            assert!(breaking.contains("   it is gone\n"), "{prefix:?}: {md}");
+        }
+    }
+
+    #[test]
+    fn a_commit_that_is_not_conventional_is_unchanged() {
+        let md = markdown(EntryPrefix::None, &[("Tighten the parser", None)]);
+
+        assert!(md.contains(" - Tighten the parser\n"), "{md}");
+    }
+
+    #[test]
+    fn a_security_entry_is_stripped_and_keeps_its_reason() {
+        let md = markdown(
+            EntryPrefix::None,
+            &[(
+                "fix(deps): bump crossbeam-epoch (RUSTSEC-2026-0204)",
+                Some("Security: not reachable"),
+            )],
+        );
+
+        assert!(
+            under(&md, "Security")
+                .contains(" - bump crossbeam-epoch (RUSTSEC-2026-0204)\n   not reachable\n"),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn the_combined_line_has_no_prefix_and_a_lone_crate_is_stripped() {
+        let two = markdown(
+            EntryPrefix::None,
+            &[
+                ("fix(deps): update rust crate clap to 4.6.7", None),
+                ("fix(deps): update rust crate uuid to 1.29.0", None),
+            ],
+        );
+        let one = markdown(
+            EntryPrefix::None,
+            &[
+                ("fix(deps): update rust crate clap to 4.6.7", None),
+                ("fix(deps): update rust crate clap to 4.6.6", None),
+            ],
+        );
+
+        assert!(
+            under(&two, "Dependencies")
+                .contains(" - Updated dependencies: clap 4.6.7, uuid 1.29.0\n"),
+            "{two}"
+        );
+        assert!(
+            under(&one, "Dependencies").contains(" - update rust crate clap to 4.6.7\n"),
+            "{one}"
+        );
+        assert!(!one.contains("4.6.6"), "{one}");
+    }
+
+    #[test]
+    fn miscellaneous_keeps_the_full_subject_whatever_the_setting() {
+        for prefix in [EntryPrefix::Full, EntryPrefix::Scope, EntryPrefix::None] {
+            let md = markdown(
+                prefix,
+                &[
+                    ("wip(cli): half done", None),
+                    ("revert: drop a thing", None),
+                    ("Tighten the parser", None),
+                ],
+            );
+
+            let misc = under(&md, "Miscellaneous");
+            assert!(
+                misc.contains(" - wip(cli): half done\n"),
+                "{prefix:?}: {md}"
+            );
+            assert!(
+                misc.contains(" - revert: drop a thing\n"),
+                "{prefix:?}: {md}"
+            );
+            assert!(misc.contains(" - Tighten the parser\n"), "{prefix:?}: {md}");
+        }
+    }
+
+    /// The default patterns read the gitmoji and the type, and the printed
+    /// entry keeps the gitmoji.
+    #[test]
+    fn a_gitmoji_update_under_dependencies_is_combined_or_stripped_to_its_description() {
+        let patterns = ChangeLogConfig::default().dependency_collapse().to_vec();
+        let build = |commits: &[&str]| {
+            let mut s = section_with(EntryPrefix::None).with_dependency_collapse(&patterns);
+            for c in commits {
+                s.add_commit(Some(c), None);
+            }
+            under(&s.section_markdown(), "Dependencies")
+        };
+
+        let several = build(&[
+            "⬆️ fix(deps): update rust crate clap to 4.6.7",
+            ":arrow_up: fix(deps): update rust crate uuid to 1.29.0",
+        ]);
+        let lone = build(&[
+            "⬆️ fix(deps): update rust crate clap to 4.6.7",
+            "⬆️ fix(deps): update rust crate clap to 4.6.6",
+        ]);
+
+        assert!(
+            several.contains(" - Updated dependencies: clap 4.6.7, uuid 1.29.0\n"),
+            "{several}"
+        );
+        assert!(
+            lone.contains(" - ⬆️ update rust crate clap to 4.6.7\n"),
+            "{lone}"
+        );
+        assert!(!lone.contains("4.6.6"), "{lone}");
+    }
+
+    #[test]
+    fn entries_the_patterns_do_not_match_are_stripped_under_dependencies() {
+        let md = markdown(
+            EntryPrefix::Scope,
+            &[
+                ("ci(deps): pin the orb", None),
+                ("fix(deps): update rust crate clap to 4.6.7", None),
+            ],
+        );
+
+        assert!(
+            under(&md, "Dependencies").contains(" - deps: pin the orb\n"),
             "{md}"
         );
     }

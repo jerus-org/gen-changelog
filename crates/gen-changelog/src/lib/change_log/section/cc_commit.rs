@@ -13,6 +13,8 @@
 
 use lazy_regex::{Lazy, Regex, lazy_regex};
 
+use crate::EntryPrefix;
+
 /// `[gitmoji ]type[(scope)][!]: description`.
 ///
 /// The optional prefix is one or more gitmoji, each a Unicode emoji or symbol
@@ -184,6 +186,21 @@ impl ConvCommit {
             if self.breaking { "!" } else { "" },
             self.title,
         )
+    }
+
+    /// The summary line with the prefix that `prefix` keeps: a gitmoji stays,
+    /// and a commit that is not conventional is the bare summary whatever the
+    /// setting.
+    pub(crate) fn title_with(&self, prefix: EntryPrefix) -> String {
+        if self.kind.is_none() || prefix == EntryPrefix::Full {
+            return self.title_as_string();
+        }
+
+        let emoji = self.emoji.clone().unwrap_or_default();
+        match (&self.scope, prefix) {
+            (Some(scope), EntryPrefix::Scope) => format!("{emoji}{scope}: {}", self.title),
+            _ => format!("{emoji}{}", self.title),
+        }
     }
 }
 
@@ -395,6 +412,40 @@ mod tests {
     fn test_has_security_footer(#[case] body: Option<&str>, #[case] expected: bool) {
         let c = ConvCommit::new(Some("fix: x"), body);
         assert_eq!(expected, c.has_security_footer());
+    }
+
+    #[rstest]
+    #[case("feat: add a thing", EntryPrefix::Full, "feat: add a thing")]
+    #[case("feat: add a thing", EntryPrefix::Scope, "add a thing")]
+    #[case("feat: add a thing", EntryPrefix::None, "add a thing")]
+    #[case("fix(cli)!: add a flag", EntryPrefix::Full, "fix(cli)!: add a flag")]
+    #[case("fix(cli)!: add a flag", EntryPrefix::Scope, "cli: add a flag")]
+    #[case("fix(cli)!: add a flag", EntryPrefix::None, "add a flag")]
+    #[case(
+        "✨ feat(core): add a thing",
+        EntryPrefix::Full,
+        "✨ feat(core): add a thing"
+    )]
+    #[case(
+        "✨ feat(core): add a thing",
+        EntryPrefix::Scope,
+        "✨ core: add a thing"
+    )]
+    #[case("✨ feat(core): add a thing", EntryPrefix::None, "✨ add a thing")]
+    #[case("✨ feat: add a thing", EntryPrefix::Scope, "✨ add a thing")]
+    #[case(
+        ":sparkles: feat(core): add a thing",
+        EntryPrefix::None,
+        ":sparkles: add a thing"
+    )]
+    #[case("Drop v1 support", EntryPrefix::Full, "Drop v1 support")]
+    #[case("Drop v1 support", EntryPrefix::Scope, "Drop v1 support")]
+    #[case("Drop v1 support", EntryPrefix::None, "Drop v1 support")]
+    #[case("wip: a: b: c", EntryPrefix::None, "a: b: c")]
+    fn test_title_with(#[case] title: &str, #[case] prefix: EntryPrefix, #[case] expected: &str) {
+        let commit = ConvCommit::new(Some(title), None);
+
+        assert_eq!(expected, commit.title_with(prefix));
     }
 
     #[rstest]
