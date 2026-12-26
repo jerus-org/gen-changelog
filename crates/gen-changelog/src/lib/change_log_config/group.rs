@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
@@ -12,8 +12,9 @@ pub struct Group {
     name: String,
     /// Flag to indicate if the group should be written.
     publish: bool,
-    /// HashSet of conventional commit types that are part of this group
-    cc_types: HashSet<String>,
+    /// The conventional commit types of this group, in the order of their names,
+    /// which is the order the file writes them in
+    cc_types: BTreeSet<String>,
 }
 
 impl Group {
@@ -52,7 +53,7 @@ impl Group {
         type_list: &[&str],
         publish: bool,
     ) -> Group {
-        let mut cc_types = HashSet::new();
+        let mut cc_types = BTreeSet::new();
 
         for value in type_list {
             cc_types.insert(value.to_string());
@@ -74,7 +75,7 @@ pub struct NoName;
 
 // states for the `cc_type` field
 #[derive(Debug, Clone)]
-pub struct CCType(HashSet<String>);
+pub struct CCType(BTreeSet<String>);
 #[derive(Debug, Clone)]
 pub struct NoCCType;
 
@@ -86,7 +87,8 @@ pub struct GroupBuilder<N, C> {
     name: N,
     /// Flag to indicate if the group should be written.
     publish: bool,
-    /// HashSet of conventional commit types that are part of this group
+    /// The conventional commit types of this group, in the order of their names,
+    /// which is the order the file writes them in
     cc_types: C,
 }
 
@@ -169,7 +171,7 @@ impl<N> GroupBuilder<N, NoCCType> {
     where
         N: std::clone::Clone,
     {
-        let mut set = HashSet::new();
+        let mut set = BTreeSet::new();
         set.insert(value.to_string());
         GroupBuilder {
             name: self.name,
@@ -182,7 +184,7 @@ impl<N> GroupBuilder<N, NoCCType> {
     where
         N: std::clone::Clone,
     {
-        let mut set = HashSet::new();
+        let mut set = BTreeSet::new();
 
         for v in values {
             set.insert(v.to_string());

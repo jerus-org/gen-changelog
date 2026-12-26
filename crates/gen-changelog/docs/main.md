@@ -129,6 +129,8 @@ To generate a configuration file with default settings and helpful comments:
 gen-changelog config --save
 ```
 
+Saving the same configuration twice writes the same file, so a saved file compares cleanly in a diff. The `[groups.<Name>]` tables follow the order of `[headings]`, then the remaining groups come by name, and the types of a group are sorted.
+
 ### How It Works
 
 1. **Analyses Git History**: Scans your repository's commit messages

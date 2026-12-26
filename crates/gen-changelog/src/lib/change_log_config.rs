@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fmt,
     fs::read_to_string,
     path::PathBuf,
@@ -16,8 +16,9 @@ use group::Group;
 use group_mgmt::GroupMgmt;
 use heading_mgmt::HeadingMgmt;
 use serde::{
-    Deserialize, Deserializer, Serialize,
+    Deserialize, Deserializer, Serialize, Serializer,
     de::{self, MapAccess, Unexpected, Visitor, value::MapAccessDeserializer},
+    ser::{SerializeMap, SerializeStruct},
 };
 use titlecase::Titlecase;
 
@@ -315,7 +316,7 @@ pub enum ReleasePattern {
 /// # Ok(())
 /// # }
 /// ```
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 #[serde(rename_all = "kebab-case")]
 pub struct ChangeLogConfig {
@@ -389,6 +390,84 @@ pub struct ChangeLogConfig {
     /// a default prefix of "v" for version tags.
     #[serde(skip)]
     release_pattern: ReleasePattern,
+}
+
+/// The groups of a configuration in the order a reader meets them in the change
+/// log: those of the headings, in the order of the headings, then the others by
+/// name. A heading with no group is left out.
+struct OrderedGroups<'a> {
+    groups: &'a HashMap<String, Group>,
+    headings: &'a BTreeMap<u8, String>,
+}
+
+impl Serialize for OrderedGroups<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut written: HashSet<&str> = HashSet::new();
+        let mut ordered: Vec<(&String, &Group)> = Vec::with_capacity(self.groups.len());
+        for heading in self.headings.values() {
+            if let Some((name, group)) = self.groups.get_key_value(heading) {
+                if written.insert(name) {
+                    ordered.push((name, group));
+                }
+            }
+        }
+        let mut rest: Vec<(&String, &Group)> = self
+            .groups
+            .iter()
+            .filter(|(name, _)| !written.contains(name.as_str()))
+            .collect();
+        rest.sort_by(|a, b| a.0.cmp(b.0));
+        ordered.extend(rest);
+
+        let mut map = serializer.serialize_map(Some(ordered.len()))?;
+        for (name, group) in ordered {
+            map.serialize_entry(name, group)?;
+        }
+        map.end()
+    }
+}
+
+/// The headings as the file writes them: each name with its place.
+struct HeadingsView<'a>(&'a BTreeMap<u8, String>);
+
+impl Serialize for HeadingsView<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        heading_serde::serialize(self.0, serializer)
+    }
+}
+
+impl Serialize for ChangeLogConfig {
+    /// Writes the settings under the names the file reads, with the group tables
+    /// in the order of the headings, so that saving a configuration twice gives
+    /// the same text. Every field is named here, so a field added to the
+    /// configuration without a place in the file does not compile.
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let Self {
+            groups,
+            headings,
+            display_sections,
+            include_merge_commits,
+            include_unrecognised_commits,
+            advisory_templates,
+            dependency_scopes,
+            dependency_collapse,
+            entry_prefix,
+            // not part of the file: the command line sets it
+            release_pattern: _,
+        } = self;
+
+        let mut file = serializer.serialize_struct("ChangeLogConfig", 9)?;
+        file.serialize_field("groups", &OrderedGroups { groups, headings })?;
+        file.serialize_field("headings", &HeadingsView(headings))?;
+        file.serialize_field("display-sections", display_sections)?;
+        file.serialize_field("include-merge-commits", include_merge_commits)?;
+        file.serialize_field("include-unrecognised-commits", include_unrecognised_commits)?;
+        file.serialize_field("advisory-templates", advisory_templates)?;
+        file.serialize_field("dependency-scopes", dependency_scopes)?;
+        file.serialize_field("dependency-collapse", dependency_collapse)?;
+        file.serialize_field("entry-prefix", entry_prefix)?;
+        file.end()
+    }
 }
 
 /// Fails on the first pattern that is not a valid regular expression or has no
@@ -2424,5 +2503,131 @@ cc-types = ["feat"]
         config.set_entry_prefix(EntryPrefix::None);
 
         assert_eq!(EntryPrefix::None, config.entry_prefix());
+    }
+
+    /// The names of the `[groups.<Name>]` tables, in the order they are written.
+    fn group_tables(text: &str) -> Vec<String> {
+        lazy_regex::regex!(r#"(?m)^\[groups\.(?:"([^"]+)"|([^\]]+))\]$"#)
+            .captures_iter(text)
+            .map(|c| c.get(1).or_else(|| c.get(2)).unwrap().as_str().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn the_group_tables_follow_the_headings_then_the_other_groups_by_name() {
+        let text = toml::to_string(&ChangeLogConfig::default()).unwrap();
+
+        assert_eq!(
+            [
+                "Added",
+                "Fixed",
+                "Changed",
+                "Performance",
+                "Security",
+                "Dependencies",
+                "Build",
+                "Chore",
+                "Continuous Integration",
+                "Deprecated",
+                "Documentation",
+                "Miscellaneous",
+                "Removed",
+                "Reverted",
+                "Style",
+                "Testing",
+            ],
+            group_tables(&text).as_slice()
+        );
+    }
+
+    #[test]
+    fn saving_a_configuration_gives_the_same_text_every_time() {
+        let first = toml::to_string_pretty(&ChangeLogConfig::default()).unwrap();
+
+        for _ in 0..20 {
+            // a new configuration has a new hash map, in a new order
+            assert_eq!(
+                first,
+                toml::to_string_pretty(&ChangeLogConfig::default()).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn the_order_of_the_headings_decides_the_order_of_the_tables() {
+        let mut config = ChangeLogConfig::default();
+        config.headings.clear();
+        config.headings.add_heading("Testing");
+        config.headings.add_heading("Ghost");
+        config.headings.add_heading("Added");
+
+        let tables = group_tables(&toml::to_string(&config).unwrap());
+
+        // a heading with no group has no table, and the other groups follow by name
+        assert_eq!(["Testing", "Added", "Build", "Changed"], tables[..4]);
+        assert!(!tables.iter().any(|t| t == "Ghost"), "{tables:?}");
+        assert_eq!(16, tables.len(), "{tables:?}");
+    }
+
+    /// Every setting is written and read back, so that a field added to the
+    /// configuration without a place in the file is noticed.
+    #[test]
+    fn a_configuration_with_every_setting_changed_survives_a_round_trip() {
+        let mut config = ChangeLogConfig::default();
+        config.set_include_merge_commits(true);
+        config.set_include_unrecognised_commits(true);
+        config.set_display_sections(Some(3));
+        config.set_advisory_templates([r"\bOSV-\d+"]).unwrap();
+        config.set_dependency_scopes(["bumps"]);
+        config
+            .set_dependency_collapse([r"^bump (?P<crate>\S+)$"])
+            .unwrap();
+        config.set_entry_prefix(EntryPrefix::Scope);
+        config.remove_commit_groups(&["style".to_string()]);
+        config.add_commit_groups(&["testing".to_string()]);
+
+        let (_dir, file) = create_temp_config_file(&toml::to_string(&config).unwrap());
+        let back = ChangeLogConfig::from_file(&file).unwrap();
+
+        // every setting is changed from its default, so a setting that is not
+        // written or not read leaves the two texts different
+        assert_eq!(
+            toml::to_string(&config).unwrap(),
+            toml::to_string(&back).unwrap()
+        );
+        assert_eq!(["bumps"], back.dependency_scopes());
+        assert_eq!(EntryPrefix::Scope, back.entry_prefix());
+        assert!(back.include_merge_commits());
+    }
+
+    #[test]
+    fn the_release_pattern_is_not_written_to_the_file() {
+        let mut config = ChangeLogConfig::default();
+        config.set_release_pattern(ReleasePattern::Prefix("other-v".to_string()));
+
+        let text = toml::to_string(&config).unwrap();
+
+        assert_eq!(toml::to_string(&ChangeLogConfig::default()).unwrap(), text);
+        assert!(!text.contains("release-pattern"), "{text}");
+    }
+
+    #[test]
+    fn the_types_of_a_group_are_written_in_order() {
+        let mut config = ChangeLogConfig::default();
+        config.add_group(
+            Group::builder()
+                .set_name("Mixed")
+                .insert_cc_types(&["zeta", "alpha", "mu", "beta"])
+                .build(),
+        );
+
+        let text = toml::to_string_pretty(&config).unwrap();
+
+        assert!(
+            text.contains(
+                "cc-types = [\n    \"alpha\",\n    \"beta\",\n    \"mu\",\n    \"zeta\",\n]"
+            ),
+            "{text}"
+        );
     }
 }
