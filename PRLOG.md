@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - deps: update rust crate uuid to 1.30.0(pr [#411])
 - deps: lock file maintenance(pr [#412])
 - let chore follow the groups mapping(pr [#419])
+- write the saved configuration in a fixed order(pr [#426])
 
 ## [0.2.0] - 2026-12-23
 
@@ -922,6 +923,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#422]: https://github.com/jerus-org/gen-changelog/pull/422
 [#423]: https://github.com/jerus-org/gen-changelog/pull/423
 [#424]: https://github.com/jerus-org/gen-changelog/pull/424
+[#426]: https://github.com/jerus-org/gen-changelog/pull/426
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/jerus-org/gen-changelog/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...v0.1.15
