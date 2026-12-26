@@ -1892,6 +1892,62 @@ mod end_to_end_tests {
         assert!(fixed.contains("rust crate clap"), "{md}");
     }
 
+    const LIFECYCLE_HISTORY: [&str; 6] = [
+        "feat: add --new",
+        "refactor: drop the old flag\n\nRemoved: `--old`, use `--new`",
+        "fix: warn about --mid\n\nDeprecated: `--mid` goes in 1.0",
+        "feat!: drop the alias\n\nRemoved: `--alias`\n\nBREAKING CHANGE: `--alias` is gone",
+        "fix: an ordinary fix",
+        "release: 0.1.0",
+    ];
+
+    /// A footer lists a commit under the heading of its name, with its text, and
+    /// a breaking commit stays under `Breaking Changes`.
+    #[test]
+    fn by_default_a_removed_or_deprecated_footer_lists_the_commit() {
+        let (_td, repo) = repo_with_history(&LIFECYCLE_HISTORY);
+
+        let md = render(&repo, false);
+
+        let release = section(&md, "0.1.0");
+        let removed = under(release, "Removed");
+        assert!(
+            removed.contains(" - refactor: drop the old flag\n   `--old`, use `--new`\n"),
+            "{md}"
+        );
+        assert!(!removed.contains("alias"), "{md}");
+        assert!(
+            under(release, "Deprecated")
+                .contains(" - fix: warn about --mid\n   `--mid` goes in 1.0\n"),
+            "{md}"
+        );
+        assert!(
+            under(release, "Breaking Changes")
+                .contains("feat!: drop the alias\n   `--alias` is gone"),
+            "{md}"
+        );
+        assert!(!release.contains("### Changed"), "{md}");
+        assert!(!under(release, "Fixed").contains("--mid"), "{md}");
+        assert!(under(release, "Fixed").contains("an ordinary fix"), "{md}");
+    }
+
+    /// A user who discards the group keeps the commit in its own group.
+    #[test]
+    fn a_removed_group_that_is_discarded_leaves_the_commit_in_its_own_group() {
+        let (_td, repo) = repo_with_history(&LIFECYCLE_HISTORY);
+
+        let mut config = ChangeLogConfig::default();
+        config.remove_commit_groups(&["removed".to_string()]);
+        let md = render_with_config(&repo, config);
+
+        let release = section(&md, "0.1.0");
+        assert!(!release.contains("### Removed"), "{md}");
+        assert!(
+            under(release, "Changed").contains("drop the old flag"),
+            "{md}"
+        );
+    }
+
     /// The commits are made oldest first, so the newest update of a crate is
     /// the last of the list.
     const COLLAPSE_HISTORY: [&str; 7] = [

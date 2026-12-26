@@ -30,6 +30,24 @@ pub static CONVENTIONAL: Lazy<Regex> = lazy_regex!(
 /// Start of a git trailer / conventional commit footer line.
 static FOOTER_TOKEN: Lazy<Regex> = lazy_regex!(r"^[A-Za-z][A-Za-z0-9-]*(: | #)");
 
+/// Whether a line starts a footer: a git trailer, a `BREAKING CHANGE:` footer,
+/// or one of the footers the tool reads when it has no text.
+fn is_footer_line(line: &str) -> bool {
+    const TOKENS: [&str; 5] = [
+        "BREAKING CHANGE:",
+        "BREAKING-CHANGE:",
+        "Security:",
+        "Removed:",
+        "Deprecated:",
+    ];
+
+    FOOTER_TOKEN.is_match(line)
+        || TOKENS.iter().any(|token| {
+            line.get(..token.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(token))
+        })
+}
+
 #[derive(Debug, Default, Clone)]
 pub(crate) struct ConvCommit {
     title: String,
@@ -104,36 +122,31 @@ impl ConvCommit {
     /// the continuation lines up to a blank line or the next footer. The token
     /// is upper case, as Conventional Commits requires.
     pub(crate) fn breaking_description(&self) -> Option<String> {
-        self.footer_description(&["BREAKING CHANGE:", "BREAKING-CHANGE:"], false)
+        self.footer_description(&["BREAKING CHANGE:", "BREAKING-CHANGE:"], false, false)
     }
 
     /// The reason of a `Security:` footer, read as a breaking description is.
     /// The token is matched in any case, as git trailers are.
     pub(crate) fn security_description(&self) -> Option<String> {
-        self.footer_description(&["Security:"], true)
+        self.footer_description(&["Security:"], true, false)
     }
 
-    /// The text of the first footer that starts with one of `tokens`.
-    fn footer_description(&self, tokens: &[&str], ignore_case: bool) -> Option<String> {
-        let starts_with = |line: &'_ str, token: &str| {
-            line.get(..token.len()).is_some_and(|start| {
-                if ignore_case {
-                    start.eq_ignore_ascii_case(token)
-                } else {
-                    start == token
-                }
-            })
-        };
+    /// The text of the first footer that starts with one of `tokens`: the rest
+    /// of its line and the lines after it up to a blank line or the next
+    /// footer. A token has to be followed by a space or the end of the line.
+    /// With `in_block`, only a footer in the footer block counts, see
+    /// `find_footer`.
+    fn footer_description(
+        &self,
+        tokens: &[&str],
+        ignore_case: bool,
+        in_block: bool,
+    ) -> Option<String> {
+        let (index, length) = self.find_footer(tokens, ignore_case, in_block)?;
+        let mut lines = self.body.lines().skip(index);
+        let first = lines.next()?[length..].trim();
 
-        let mut lines = self.body.lines();
-        let first = lines.find_map(|l| {
-            tokens
-                .iter()
-                .find(|t| starts_with(l, t))
-                .map(|t| &l[t.len()..])
-        })?;
-
-        let description = std::iter::once(first.trim())
+        let description = std::iter::once(first)
             .chain(
                 lines
                     .take_while(|l| {
@@ -151,6 +164,80 @@ impl ConvCommit {
         (!description.is_empty()).then_some(description)
     }
 
+    /// The index of the first body line that starts with one of `tokens`, and
+    /// the length of the token it starts with. A token has to be followed by a
+    /// space or the end of the line, so `Removed:x` is not a footer.
+    ///
+    /// With `in_block`, the line also has to be where a footer can be: the
+    /// first line of a paragraph, or in a paragraph that already holds a
+    /// footer. A line of prose that begins `Removed:` in the middle of a
+    /// paragraph is not a footer.
+    fn find_footer(
+        &self,
+        tokens: &[&str],
+        ignore_case: bool,
+        in_block: bool,
+    ) -> Option<(usize, usize)> {
+        let token_of = |line: &str| {
+            tokens.iter().find_map(|token| {
+                let start = line.get(..token.len())?;
+                let matches = if ignore_case {
+                    start.eq_ignore_ascii_case(token)
+                } else {
+                    start == *token
+                };
+                (matches
+                    && line[token.len()..]
+                        .chars()
+                        .next()
+                        .is_none_or(char::is_whitespace))
+                .then_some(token.len())
+            })
+        };
+
+        let mut starts_paragraph = true;
+        let mut in_footers = false;
+        for (index, line) in self.body.lines().enumerate() {
+            if line.trim().is_empty() {
+                starts_paragraph = true;
+                in_footers = false;
+                continue;
+            }
+
+            if let Some(length) = token_of(line) {
+                if !in_block || starts_paragraph || in_footers {
+                    return Some((index, length));
+                }
+            }
+            // a paragraph that starts with a footer is a footer block to its end
+            in_footers = in_footers || (starts_paragraph && is_footer_line(line));
+            starts_paragraph = false;
+        }
+
+        None
+    }
+
+    /// The text of a `Removed:` footer, read as a security reason is. The token
+    /// is matched in any case.
+    pub(crate) fn removed_description(&self) -> Option<String> {
+        self.footer_description(&["Removed:"], true, true)
+    }
+
+    /// The text of a `Deprecated:` footer, read as a security reason is.
+    pub(crate) fn deprecated_description(&self) -> Option<String> {
+        self.footer_description(&["Deprecated:"], true, true)
+    }
+
+    /// Whether the body has a `Removed:` footer, with or without text.
+    pub(crate) fn has_removed_footer(&self) -> bool {
+        self.find_footer(&["Removed:"], true, true).is_some()
+    }
+
+    /// Whether the body has a `Deprecated:` footer, with or without text.
+    pub(crate) fn has_deprecated_footer(&self) -> bool {
+        self.find_footer(&["Deprecated:"], true, true).is_some()
+    }
+
     /// The scope of the commit, if it has one.
     pub(crate) fn scope(&self) -> Option<&str> {
         self.scope.as_deref()
@@ -158,12 +245,7 @@ impl ConvCommit {
 
     /// Whether the body has a `Security:` footer, with or without a reason.
     pub(crate) fn has_security_footer(&self) -> bool {
-        const TOKEN: &str = "Security:";
-
-        self.body.lines().any(|l| {
-            l.get(..TOKEN.len())
-                .is_some_and(|start| start.eq_ignore_ascii_case(TOKEN))
-        })
+        self.find_footer(&["Security:"], true, false).is_some()
     }
 
     pub(crate) fn kind(&self) -> Option<String> {
@@ -408,10 +490,93 @@ mod tests {
     #[case(Some("Intro\n\nSecurity:\n\nRefs: #1"), true)]
     #[case(Some("Mentions Security: mid-line"), false)]
     #[case(Some("Securityx: not the token"), false)]
+    #[case(Some("Security:x"), false)]
     #[case(Some("BREAKING CHANGE: gone"), false)]
     fn test_has_security_footer(#[case] body: Option<&str>, #[case] expected: bool) {
         let c = ConvCommit::new(Some("fix: x"), body);
         assert_eq!(expected, c.has_security_footer());
+    }
+
+    #[rstest]
+    #[case("Removed", None, None)]
+    #[case("Removed", Some("Body only"), None)]
+    #[case(
+        "Removed",
+        Some("Removed: `old_api`, use `new_api`"),
+        Some("`old_api`, use `new_api`")
+    )]
+    #[case("Removed", Some("removed: any case"), Some("any case"))]
+    #[case(
+        "Removed",
+        Some("Intro\n\nRemoved: the flag\nand its alias\n\nRefs: #1"),
+        Some("the flag\nand its alias")
+    )]
+    #[case("Removed", Some("Removed:"), None)]
+    #[case("Removed", Some("Mentions Removed: mid-line"), None)]
+    #[case("Removed", Some("Cleanups:\nRemoved: unused import"), None)]
+    #[case("Removed", Some("Refs: #1\nRemoved: the flag"), Some("the flag"))]
+    #[case("Removed", Some("Removed:x"), None)]
+    #[case("Removed", Some("Deprecated: other footer"), None)]
+    #[case(
+        "Deprecated",
+        Some("Deprecated: `old_api` goes in 1.0"),
+        Some("`old_api` goes in 1.0")
+    )]
+    #[case("Deprecated", Some("DEPRECATED: any case"), Some("any case"))]
+    #[case(
+        "Deprecated",
+        Some("Deprecated: first\nRemoved: second"),
+        Some("first")
+    )]
+    #[case("Deprecated", Some("Removed: other footer"), None)]
+    fn test_lifecycle_descriptions(
+        #[case] token: &str,
+        #[case] body: Option<&str>,
+        #[case] expected: Option<&str>,
+    ) {
+        let c = ConvCommit::new(Some("refactor: x"), body);
+        let found = match token {
+            "Removed" => c.removed_description(),
+            _ => c.deprecated_description(),
+        };
+        assert_eq!(expected.map(String::from), found);
+    }
+
+    #[rstest]
+    #[case(None, false, false)]
+    #[case(Some("Body only"), false, false)]
+    #[case(Some("Removed: the flag"), true, false)]
+    #[case(Some("removed: any case"), true, false)]
+    #[case(Some("Removed:"), true, false)]
+    #[case(Some("Deprecated: the flag"), false, true)]
+    #[case(Some("DEPRECATED:"), false, true)]
+    #[case(Some("Deprecated: a\nRemoved: b"), true, true)]
+    #[case(Some("Mentions Removed: mid-line"), false, false)]
+    #[case(Some("Removedx: not the token"), false, false)]
+    #[case(Some("BREAKING CHANGE: gone"), false, false)]
+    // the token has to be followed by a space or the end of the line
+    #[case(Some("Removed:x"), false, false)]
+    #[case(Some("Deprecated::"), false, false)]
+    // a footer starts a paragraph, or follows another footer
+    #[case(Some("Intro\n\nRemoved: the flag"), true, false)]
+    #[case(Some("Intro\n\nRefs: #1\nRemoved: the flag"), true, false)]
+    #[case(Some("Security: a\nand more\nDeprecated: the flag"), false, true)]
+    #[case(Some("BREAKING CHANGE: gone\nRemoved: the flag"), true, false)]
+    #[case(
+        Some("Cleanups:\nRemoved: unused import\nAdded: nothing"),
+        false,
+        false
+    )]
+    #[case(Some("Some prose\nRemoved: not a footer"), false, false)]
+    #[case(Some("Release notes\n\nRemoved: legacy API"), true, false)]
+    fn test_lifecycle_footers(
+        #[case] body: Option<&str>,
+        #[case] removed: bool,
+        #[case] deprecated: bool,
+    ) {
+        let c = ConvCommit::new(Some("refactor: x"), body);
+        assert_eq!(removed, c.has_removed_footer());
+        assert_eq!(deprecated, c.has_deprecated_footer());
     }
 
     #[rstest]

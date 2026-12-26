@@ -37,8 +37,8 @@ const DEFAULT_GROUPS: [(&str, &[&str; 2], bool); 16] = [
     ("Chore", &["chore", "chore"], false),
     ("Continuous Integration", &["ci", "ci"], false),
     ("Testing", &["test", "test"], false),
-    ("Deprecated", &["deprecated", "deprecated"], false),
-    ("Removed", &["removed", "removed"], false),
+    ("Deprecated", &["deprecated", "deprecated"], true),
+    ("Removed", &["removed", "removed"], true),
     ("Performance", &["perf", "perf"], true),
     ("Style", &["style", "style"], false),
     ("Reverted", &["revert", "revert"], false),
@@ -74,6 +74,10 @@ const SECURITY_TYPES: [&str; 1] = ["security"];
 
 /// The conventional commit types of the default `Dependencies` group.
 const DEPENDENCY_TYPES: [&str; 1] = ["dependency"];
+
+/// The groups a `Deprecated:` or `Removed:` footer lists a commit under, each
+/// with the type of its name.
+const LIFECYCLE_GROUPS: [(&str, &str); 2] = [("Deprecated", "deprecated"), ("Removed", "removed")];
 
 /// Default configuration file name
 const DEFAULT_CONFIG_FILE: &str = "gen-changelog.toml";
@@ -538,6 +542,8 @@ impl Default for ChangeLogConfig {
         headings.add_heading("Performance");
         headings.add_heading("Security");
         headings.add_heading("Dependencies");
+        headings.add_heading("Deprecated");
+        headings.add_heading("Removed");
 
         log::trace!("default headings to publish {headings:?}");
 
@@ -950,6 +956,51 @@ impl ChangeLogConfig {
             &types,
             true,
         ))
+    }
+
+    /// Publishes the `Deprecated` and `Removed` groups, which are published by
+    /// default.
+    ///
+    /// A `Deprecated:` or `Removed:` footer lists a commit under the group of
+    /// that name, whatever its type. A configuration file written before the
+    /// groups existed has neither, and gets the default ones, each holding the
+    /// type of its name (`deprecated`, `removed`) unless the file maps that type
+    /// to another group. The group is added even then, empty, so that the footer
+    /// has a group to list the commit under. The groups are found by their
+    /// names.
+    ///
+    /// The command line calls this for every run, before it applies
+    /// `--remove-groups`, so the user can still discard a group.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use gen_changelog::ChangeLogConfig;
+    ///
+    /// let mut config = ChangeLogConfig::default();
+    /// config.publish_lifecycle();
+    /// assert!(config.has_group("Deprecated"));
+    /// assert!(config.has_group("Removed"));
+    /// ```
+    pub fn publish_lifecycle(&mut self) -> &mut Self {
+        for (name, type_name) in LIFECYCLE_GROUPS {
+            if let Some(group) = self.groups.values_mut().find(|g| g.name() == name) {
+                group.set_publish();
+                self.headings.add_heading(name);
+                continue;
+            }
+
+            let types: Vec<&str> = if self.groups_mapping().contains_key(type_name) {
+                Vec::new()
+            } else {
+                vec![type_name]
+            };
+            self.add_group(Group::new_with_name_types_and_publish_flag(
+                name, &types, true,
+            ));
+        }
+
+        self
     }
 
     /// Removes multiple groups from the published groups list.
@@ -2525,13 +2576,13 @@ cc-types = ["feat"]
                 "Performance",
                 "Security",
                 "Dependencies",
+                "Deprecated",
+                "Removed",
                 "Build",
                 "Chore",
                 "Continuous Integration",
-                "Deprecated",
                 "Documentation",
                 "Miscellaneous",
-                "Removed",
                 "Reverted",
                 "Style",
                 "Testing",
@@ -2629,5 +2680,106 @@ cc-types = ["feat"]
             ),
             "{text}"
         );
+    }
+
+    #[test]
+    fn the_default_configuration_publishes_deprecated_and_removed() {
+        let config = ChangeLogConfig::default();
+
+        for name in ["Deprecated", "Removed"] {
+            assert!(config.has_group(name), "{name}");
+            assert!(
+                config.headings().values().any(|h| h == name),
+                "{name} is not a heading: {:?}",
+                config.headings()
+            );
+        }
+        assert_eq!(
+            Some(&"Deprecated".to_string()),
+            config.groups_mapping().get("deprecated")
+        );
+        assert_eq!(
+            Some(&"Removed".to_string()),
+            config.groups_mapping().get("removed")
+        );
+    }
+
+    #[test]
+    fn publish_lifecycle_publishes_groups_that_are_there_but_unpublished() {
+        let mut config = ChangeLogConfig::default();
+        config.remove_commit_groups(&["deprecated".to_string(), "removed".to_string()]);
+        assert!(!config.headings().values().any(|h| h == "Removed"));
+
+        config.publish_lifecycle();
+
+        let headings: Vec<&String> = config.headings().values().collect();
+        assert!(
+            headings.contains(&&"Deprecated".to_string()),
+            "{headings:?}"
+        );
+        assert!(headings.contains(&&"Removed".to_string()), "{headings:?}");
+    }
+
+    /// A configuration as an older version saved it: no `Deprecated` or
+    /// `Removed` group, and no heading for either.
+    fn before_the_lifecycle_groups() -> ChangeLogConfig {
+        let mut config = ChangeLogConfig::default();
+        config
+            .groups
+            .retain(|_, g| !matches!(g.name(), "Deprecated" | "Removed"));
+        config
+            .headings
+            .retain(|_, h| !matches!(h.as_str(), "Deprecated" | "Removed"));
+
+        let (_dir, file) = create_temp_config_file(&toml::to_string(&config).unwrap());
+        ChangeLogConfig::from_file(&file).unwrap()
+    }
+
+    #[test]
+    fn publish_lifecycle_adds_the_groups_a_file_written_before_them_lacks() {
+        let mut config = before_the_lifecycle_groups();
+        assert!(!config.has_group("Removed"));
+
+        config.publish_lifecycle();
+
+        assert!(config.has_group("Deprecated") && config.has_group("Removed"));
+        assert!(config.headings().values().any(|h| h == "Deprecated"));
+        assert!(config.headings().values().any(|h| h == "Removed"));
+        assert_eq!(
+            Some(&"Removed".to_string()),
+            config.groups_mapping().get("removed")
+        );
+    }
+
+    #[test]
+    fn publish_lifecycle_adds_a_group_with_no_type_when_the_type_is_mapped_elsewhere() {
+        let mut config = before_the_lifecycle_groups();
+        config.add_group(
+            Group::builder()
+                .set_name("Gone")
+                .insert_cc_type("removed")
+                .build(),
+        );
+
+        config.publish_lifecycle();
+
+        assert!(config.has_group("Removed"));
+        assert!(config.headings().values().any(|h| h == "Removed"));
+        assert_eq!(
+            Some(&"Gone".to_string()),
+            config.groups_mapping().get("removed"),
+            "the type stays where the file put it"
+        );
+    }
+
+    #[test]
+    fn publish_lifecycle_twice_changes_nothing() {
+        let mut config = ChangeLogConfig::default();
+        config.publish_lifecycle();
+        let once = toml::to_string(&config).unwrap();
+
+        config.publish_lifecycle();
+
+        assert_eq!(once, toml::to_string(&config).unwrap());
     }
 }

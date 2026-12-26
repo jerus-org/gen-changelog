@@ -34,6 +34,10 @@ const DEPENDENCIES_HEADING: &str = "Dependencies";
 
 /// Heading for the commits that name an advisory, when it is published.
 const SECURITY_HEADING: &str = "Security";
+/// The group of a commit with a `Removed:` footer.
+const REMOVED_HEADING: &str = "Removed";
+/// The group of a commit with a `Deprecated:` footer.
+const DEPRECATED_HEADING: &str = "Deprecated";
 const MISCELLANEOUS_HEADING: &str = "Miscellaneous";
 /// Unpublished group for commits that are not listed anywhere.
 const UNKNOWN_GROUP: &str = "Unknown";
@@ -352,6 +356,8 @@ impl Section {
             SECURITY_HEADING.to_string()
         } else if let Some(group) = self.dependency_group(commit) {
             group
+        } else if let Some(group) = self.lifecycle_group(commit) {
+            group
         } else {
             let kind = kind.to_lowercase();
             match self.groups_mapping.get(&kind) {
@@ -374,10 +380,24 @@ impl Section {
         let group = if self.lists_as_security(advisory) {
             SECURITY_HEADING.to_string()
         } else {
-            self.fallback_group()
+            self.lifecycle_group(commit)
+                .unwrap_or_else(|| self.fallback_group())
         };
 
         self.add_commit_to_hashmap(&group, commit.clone());
+    }
+
+    /// `Removed` for a `Removed:` footer, else `Deprecated` for a `Deprecated:`
+    /// footer, whatever the type of the commit. A group that is not published
+    /// is skipped, so the commit stays in its own group.
+    fn lifecycle_group(&self, commit: &ConvCommit) -> Option<String> {
+        [
+            (REMOVED_HEADING, commit.has_removed_footer()),
+            (DEPRECATED_HEADING, commit.has_deprecated_footer()),
+        ]
+        .into_iter()
+        .find(|(heading, footer)| *footer && self.headings.contains(heading))
+        .map(|(heading, _)| heading.to_string())
     }
 
     /// A commit that names an advisory is listed under `Security`, but only
@@ -611,10 +631,11 @@ impl Section {
                 commits
                     .iter()
                     .map(|c| {
-                        let reason = if heading == SECURITY_HEADING {
-                            c.security_description()
-                        } else {
-                            c.breaking_description()
+                        let reason = match heading {
+                            SECURITY_HEADING => c.security_description(),
+                            REMOVED_HEADING => c.removed_description(),
+                            DEPRECATED_HEADING => c.deprecated_description(),
+                            _ => c.breaking_description(),
                         };
                         let description = reason
                             .map(|d| d.lines().map(|l| format!("   {l}\n")).collect::<String>())
@@ -1022,6 +1043,235 @@ mod advisory_tests {
         let md = s.section_markdown();
         assert!(under(&md, "Security").contains("bump x"), "{md}");
         assert!(under(&md, "Fixed").contains("bump y"), "{md}");
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    //! A `Removed:` or `Deprecated:` footer lists the commit under that heading
+    //! whatever its type, with its text printed under the entry. A breaking
+    //! commit stays under `Breaking Changes`, and a heading that is not published
+    //! leaves the commit in its own group.
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    fn section_with(headings: &[&str]) -> Section {
+        let headings: BTreeMap<u8, String> = headings
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (i as u8 + 1, h.to_string()))
+            .collect();
+        let mapping = BTreeMap::from([
+            ("fix".to_string(), "Fixed".to_string()),
+            ("refactor".to_string(), "Changed".to_string()),
+        ]);
+
+        Section::new(None, &headings, true, &mapping, false, false)
+    }
+
+    fn section() -> Section {
+        section_with(&[
+            "Added",
+            "Changed",
+            "Fixed",
+            "Deprecated",
+            "Removed",
+            "Security",
+            "Dependencies",
+        ])
+    }
+
+    #[test]
+    fn a_removed_footer_lists_the_commit_under_removed_with_its_text() {
+        let mut s = section();
+        s.add_commit(
+            Some("refactor: drop the flag"),
+            Some("Long text that is not printed.\n\nRemoved: `--old`, use `--new`\n\nRefs: #1"),
+        );
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains("### Removed\n\n - refactor: drop the flag\n   `--old`, use `--new`\n"),
+            "{md}"
+        );
+        assert!(!md.contains("### Changed"), "{md}");
+        assert!(!md.contains("Long text"), "{md}");
+    }
+
+    #[test]
+    fn a_deprecated_footer_lists_the_commit_under_deprecated_with_its_text() {
+        let mut s = section();
+        s.add_commit(
+            Some("feat: add --new"),
+            Some("Deprecated: `--old` goes in 1.0"),
+        );
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains("### Deprecated\n\n - feat: add --new\n   `--old` goes in 1.0\n"),
+            "{md}"
+        );
+        assert!(!md.contains("### Added"), "{md}");
+    }
+
+    #[test]
+    fn a_footer_without_text_prints_no_text() {
+        let mut s = section();
+        s.add_commit(Some("fix: tidy"), Some("Removed:"));
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Removed\n\n - fix: tidy\n\n"), "{md}");
+    }
+
+    #[test]
+    fn a_dependency_scope_comes_before_the_footers() {
+        let mut s = section().with_dependency_scopes(&["deps".to_string()]);
+        s.add_commit(
+            Some("chore(deps): bump foo from 1.0 to 2.0"),
+            Some("Release notes\n\nRemoved: legacy API"),
+        );
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains("### Dependencies\n\n - chore(deps): bump foo from 1.0 to 2.0\n"),
+            "{md}"
+        );
+        assert!(!md.contains("### Removed"), "{md}");
+        assert!(!md.contains("legacy API"), "{md}");
+    }
+
+    #[test]
+    fn a_footer_still_decides_for_a_commit_without_a_dependency_scope() {
+        let mut s = section().with_dependency_scopes(&["deps".to_string()]);
+        s.add_commit(Some("chore(cli): drop a flag"), Some("Removed: `--old`"));
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains("### Removed\n\n - chore(cli): drop a flag\n"),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn a_line_in_the_prose_of_the_body_is_not_a_footer() {
+        let mut s = section();
+        s.add_commit(
+            Some("fix: tidy imports"),
+            Some("Cleanups:\nRemoved: unused import\nAdded: nothing"),
+        );
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Fixed\n\n - fix: tidy imports\n"), "{md}");
+        assert!(!md.contains("### Removed"), "{md}");
+    }
+
+    #[test]
+    fn a_breaking_commit_stays_under_breaking_changes() {
+        let mut s = section();
+        s.add_commit(
+            Some("feat!: drop the flag"),
+            Some("Removed: `--old`\n\nBREAKING CHANGE: `--old` is gone"),
+        );
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains("### Breaking Changes\n\n - feat!: drop the flag\n   `--old` is gone\n"),
+            "{md}"
+        );
+        assert!(!md.contains("### Removed"), "{md}");
+    }
+
+    #[test]
+    fn a_breaking_marker_alone_keeps_the_commit_under_breaking_changes() {
+        let mut s = section();
+        s.add_commit(Some("refactor!: drop the flag"), Some("Removed: `--old`"));
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Breaking Changes"), "{md}");
+        assert!(!md.contains("### Removed"), "{md}");
+    }
+
+    #[test]
+    fn removed_comes_before_deprecated_when_both_footers_are_there() {
+        let mut s = section();
+        s.add_commit(
+            Some("refactor: swap the flags"),
+            Some("Deprecated: `--mid`\nRemoved: `--old`"),
+        );
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains("### Removed\n\n - refactor: swap the flags\n"),
+            "{md}"
+        );
+        assert!(!md.contains("### Deprecated"), "{md}");
+    }
+
+    #[test]
+    fn security_comes_before_removed() {
+        let mut s = section();
+        s.add_commit(
+            Some("fix: drop the unsafe call"),
+            Some("Security: unsound\nRemoved: the unsafe call"),
+        );
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains("### Security\n\n - fix: drop the unsafe call\n"),
+            "{md}"
+        );
+        assert!(!md.contains("### Removed"), "{md}");
+    }
+
+    #[test]
+    fn a_commit_that_is_not_conventional_is_listed_by_its_footer() {
+        let mut s = section();
+        s.add_commit(Some("Drop the flag"), Some("Removed: `--old`"));
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains("### Removed\n\n - Drop the flag\n   `--old`\n"),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn a_heading_that_is_not_published_leaves_the_commit_in_its_own_group() {
+        let mut s = section_with(&["Added", "Changed", "Fixed"]);
+        s.add_commit(Some("refactor: drop the flag"), Some("Removed: `--old`"));
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains("### Changed\n\n - refactor: drop the flag\n"),
+            "{md}"
+        );
+        assert!(!md.contains("### Removed"), "{md}");
+    }
+
+    #[test]
+    fn removed_not_published_falls_to_deprecated_when_that_is() {
+        let mut s = section_with(&["Added", "Changed", "Deprecated"]);
+        s.add_commit(
+            Some("refactor: swap the flags"),
+            Some("Deprecated: `--mid`\nRemoved: `--old`"),
+        );
+
+        let md = s.section_markdown();
+        assert!(
+            md.contains("### Deprecated\n\n - refactor: swap the flags\n   `--mid`\n"),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn a_commit_without_a_footer_is_as_it_was() {
+        let mut s = section();
+        s.add_commit(Some("refactor: tidy"), Some("Mentions Removed: mid-line"));
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Changed\n\n - refactor: tidy\n"), "{md}");
+        assert!(!md.contains("### Removed"), "{md}");
     }
 }
 
