@@ -126,9 +126,10 @@ impl ConvCommit {
     }
 
     /// The reason of a `Security:` footer, read as a breaking description is.
-    /// The token is matched in any case, as git trailers are.
+    /// The token is matched in any case, as git trailers are, and has to be in
+    /// the footer block, see `find_footer`.
     pub(crate) fn security_description(&self) -> Option<String> {
-        self.footer_description(&["Security:"], true, false)
+        self.footer_description(&["Security:"], true, true)
     }
 
     /// The text of the first footer that starts with one of `tokens`: the rest
@@ -245,7 +246,7 @@ impl ConvCommit {
 
     /// Whether the body has a `Security:` footer, with or without a reason.
     pub(crate) fn has_security_footer(&self) -> bool {
-        self.find_footer(&["Security:"], true, false).is_some()
+        self.find_footer(&["Security:"], true, true).is_some()
     }
 
     pub(crate) fn kind(&self) -> Option<String> {
@@ -454,6 +455,13 @@ mod tests {
     )]
     #[case(Some("Security: accepted\nReviewed-by: A"), Some("accepted"))]
     #[case(Some("Security:"), None)]
+    // a footer is in the footer block, not a line of prose
+    #[case(Some("Notes:\nSecurity: all good"), None)]
+    #[case(Some("Some prose\nSecurity: not a footer"), None)]
+    #[case(Some("Refs: #1\nSecurity: accepted"), Some("accepted"))]
+    #[case(Some("Intro\n\nSecurity: kept"), Some("kept"))]
+    #[case(Some("Notes: x\nSecurity: y"), Some("y"))]
+    #[case(Some("Refs: #1\nSecurity: a\n more"), Some("a\nmore"))]
     #[case(
         Some("security: any case is the footer"),
         Some("any case is the footer")
@@ -490,6 +498,12 @@ mod tests {
     #[case(Some("Intro\n\nSecurity:\n\nRefs: #1"), true)]
     #[case(Some("Mentions Security: mid-line"), false)]
     #[case(Some("Securityx: not the token"), false)]
+    #[case(Some("Notes:\nSecurity: all good"), false)]
+    #[case(Some("Some prose\nSecurity: x"), false)]
+    #[case(Some("Refs: #1\nSecurity:"), true)]
+    #[case(Some("Intro\n\nSecurity: x"), true)]
+    #[case(Some("Notes: x\nSecurity: y"), true)]
+    #[case(Some("Refs: #1\nand more\nSecurity: y"), true)]
     #[case(Some("Security:x"), false)]
     #[case(Some("BREAKING CHANGE: gone"), false)]
     fn test_has_security_footer(#[case] body: Option<&str>, #[case] expected: bool) {

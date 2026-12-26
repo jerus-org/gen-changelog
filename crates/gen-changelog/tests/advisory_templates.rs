@@ -213,3 +213,19 @@ fn a_security_footer_lists_the_commit_under_security_with_its_reason() {
         "{stdout}"
     );
 }
+
+#[test]
+fn a_line_of_prose_in_a_body_is_not_a_security_footer() {
+    let dir = common::repo_with_messages(&[
+        "feat: add a thing",
+        "fix: tidy\n\nCleanups:\nSecurity: all good\nAdded: nothing",
+    ]);
+
+    let out = generate(&dir, &[]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+
+    assert!(out.status.success());
+    assert!(!stdout.contains("### Security"), "{stdout}");
+    assert!(under(&stdout, "Fixed").contains("fix: tidy"), "{stdout}");
+    assert!(!stdout.contains("all good"), "{stdout}");
+}

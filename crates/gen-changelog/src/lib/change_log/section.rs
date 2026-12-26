@@ -1342,6 +1342,20 @@ mod security_reason_tests {
     }
 
     #[test]
+    fn a_line_of_prose_is_not_a_security_footer() {
+        let mut s = section();
+        s.add_commit(
+            Some("fix: tidy"),
+            Some("Cleanups:\nSecurity: all good\nAdded: nothing"),
+        );
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Fixed\n\n - fix: tidy\n\n"), "{md}");
+        assert!(!md.contains("### Security"), "{md}");
+        assert!(!md.contains("all good"), "{md}");
+    }
+
+    #[test]
     fn a_footer_without_a_reason_lists_the_commit_and_prints_no_reason() {
         let mut s = section();
         s.add_commit(Some("fix: tidy"), Some("Security:"));
