@@ -52,6 +52,17 @@ const DEFAULT_ADVISORY_TEMPLATES: [&str; 3] = [
     r"(?i)\bGHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}\b",
 ];
 
+/// The patterns that recognise a dependency update, used when the configuration
+/// has none of its own: Renovate (`update rust crate clap to 4.6.7`), Dependabot
+/// (`bump clap from 4.6.6 to 4.6.7`) and a lock file refresh, which has no
+/// version. Each allows a gitmoji, as a symbol or a `:shortcode:`, before the type, and the suffix of a squash
+/// merge, `(#123)`, of Renovate, `- autoclosed`, or of Dependabot, `in /dir`.
+const DEFAULT_DEPENDENCY_COLLAPSE: [&str; 3] = [
+    r"(?i)^(?:(?:[^\x00-\x7F\p{L}\p{N}]+|:[a-z0-9_+-]+:)\s)*\w+(?:\([^)]*\))?!?: update (?:[a-z]+ ){1,2}(?P<crate>\S+) to v?(?P<version>\S+?)(?:\s+-\s+autoclosed)?(?:\s+\(#\d+\))?$",
+    r"(?i)^(?:(?:[^\x00-\x7F\p{L}\p{N}]+|:[a-z0-9_+-]+:)\s)*\w+(?:\([^)]*\))?!?: bump (?P<crate>\S+) from \S+ to v?(?P<version>\S+?)(?:\s+in\s+\S+)?(?:\s+\(#\d+\))?$",
+    r"(?i)^(?:(?:[^\x00-\x7F\p{L}\p{N}]+|:[a-z0-9_+-]+:)\s)*\w+(?:\([^)]*\))?!?: (?P<crate>lock file maintenance)(?:\s+\(#\d+\))?$",
+];
+
 /// The conventional commit types of the default `Security` group.
 const SECURITY_TYPES: [&str; 1] = ["security"];
 
@@ -316,12 +327,37 @@ pub struct ChangeLogConfig {
     /// default, so no scope chooses a group.
     dependency_scopes: Vec<String>,
 
+    /// Regular expressions that recognise a dependency update in the subject of
+    /// a commit listed under `Dependencies`, so that the updates of a release
+    /// are listed once, at their newest version.
+    ///
+    /// Each has a group named `crate`, and may have one named `version`. The
+    /// list replaces the default one, so an empty list turns the rule off.
+    dependency_collapse: Vec<String>,
+
     /// Pattern used to identify Git tags as release tags.
     ///
     /// This field is not serialized to/from configuration files and uses
     /// a default prefix of "v" for version tags.
     #[serde(skip)]
     release_pattern: ReleasePattern,
+}
+
+/// Fails on the first pattern that is not a valid regular expression or has no
+/// group named `crate`.
+pub(crate) fn check_collapse_patterns(patterns: &[String]) -> Result<(), Error> {
+    for pattern in patterns {
+        let re = lazy_regex::regex::Regex::new(pattern)
+            .map_err(|e| Error::InvalidCollapsePattern(pattern.clone(), e.to_string()))?;
+        if !re.capture_names().flatten().any(|n| n == "crate") {
+            return Err(Error::InvalidCollapsePattern(
+                pattern.clone(),
+                "it has no group named `crate`".to_string(),
+            ));
+        }
+    }
+
+    Ok(())
 }
 
 /// Fails on the first template that is not a valid regular expression.
@@ -391,6 +427,10 @@ impl Default for ChangeLogConfig {
                 .map(ToString::to_string)
                 .collect(),
             dependency_scopes: Vec::new(),
+            dependency_collapse: DEFAULT_DEPENDENCY_COLLAPSE
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
             release_pattern,
         }
     }
@@ -458,6 +498,7 @@ impl ChangeLogConfig {
         let file = read_to_string(path.into())?;
         let config = toml::from_str::<ChangeLogConfig>(&file)?;
         check_templates(&config.advisory_templates)?;
+        check_collapse_patterns(&config.dependency_collapse)?;
 
         Ok(config)
     }
@@ -955,6 +996,31 @@ impl ChangeLogConfig {
             self.include_unrecognised_commits
         );
         self
+    }
+
+    /// The patterns that recognise a dependency update to collapse.
+    pub fn dependency_collapse(&self) -> &[String] {
+        &self.dependency_collapse
+    }
+
+    /// Replaces the patterns that recognise a dependency update. Each must be a
+    /// regular expression with a group named `crate`; one named `version` is
+    /// optional. An empty list turns the collapse off.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidCollapsePattern`] names a pattern that is not valid; the
+    /// patterns are then left as they were.
+    pub fn set_dependency_collapse<I, S>(&mut self, patterns: I) -> Result<&mut Self, Error>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let patterns: Vec<String> = patterns.into_iter().map(Into::into).collect();
+        check_collapse_patterns(&patterns)?;
+        self.dependency_collapse = patterns;
+
+        Ok(self)
     }
 
     /// The commit scopes that mark a dependency update.
@@ -2086,5 +2152,138 @@ cc-types = ["feat"]
             config.groups_mapping().get("dependency"),
             Some(&"Dependencies".to_string())
         );
+    }
+
+    fn collapse_matches(pattern: &str, title: &str) -> Option<(String, Option<String>)> {
+        let re = lazy_regex::regex::Regex::new(pattern).unwrap();
+        let caps = re.captures(title)?;
+        Some((
+            caps.name("crate")?.as_str().to_string(),
+            caps.name("version").map(|v| v.as_str().to_string()),
+        ))
+    }
+
+    #[test]
+    fn the_default_collapse_patterns_recognise_the_common_updates() {
+        let config = ChangeLogConfig::default();
+        let found = |title: &str| {
+            config
+                .dependency_collapse()
+                .iter()
+                .find_map(|p| collapse_matches(p, title))
+        };
+
+        let clap = Some(("clap".to_string(), Some("4.6.7".to_string())));
+        assert_eq!(found("fix(deps): update rust crate clap to 4.6.7"), clap);
+        assert_eq!(found("chore(deps): Update rust crate clap to v4.6.7"), clap);
+        assert_eq!(found("build(deps): bump clap from 4.6.6 to 4.6.7"), clap);
+        assert_eq!(
+            found("fix(deps): update dependency lodash to v4"),
+            Some(("lodash".to_string(), Some("4".to_string())))
+        );
+        assert_eq!(
+            found("fix(deps): lock file maintenance"),
+            Some(("lock file maintenance".to_string(), None))
+        );
+        assert_eq!(found("⬆️ fix(deps): update rust crate clap to 4.6.7"), clap);
+        assert_eq!(
+            found(":arrow_up: fix(deps): update rust crate clap to 4.6.7"),
+            clap
+        );
+        assert_eq!(
+            found("fix(deps): update rust crate clap to v4.6.7 (#123)"),
+            clap
+        );
+        assert_eq!(
+            found("fix(deps): update rust crate clap to 4.6.7 - autoclosed"),
+            clap
+        );
+        assert_eq!(
+            found("build(deps): bump clap from 4.6.6 to 4.6.7 in /crates/x"),
+            clap
+        );
+        assert_eq!(
+            found("build(deps): bump clap from 4.6.6 to 4.6.7 in /crates/x (#9)"),
+            clap
+        );
+        assert_eq!(
+            found("🔒 chore(deps): lock file maintenance (#9)"),
+            Some(("lock file maintenance".to_string(), None))
+        );
+        assert_eq!(found("fix: update the parser"), None);
+        assert_eq!(found("feat(deps): add a thing"), None);
+    }
+
+    #[test]
+    fn a_file_without_collapse_patterns_has_the_defaults() {
+        let (_dir, file) = create_temp_config_file("include-merge-commits = false\n");
+
+        let config = ChangeLogConfig::from_file(&file).unwrap();
+
+        assert_eq!(config.dependency_collapse().len(), 3);
+    }
+
+    #[test]
+    fn the_collapse_patterns_of_a_file_replace_the_defaults() {
+        let (_dir, file) = create_temp_config_file(
+            "dependency-collapse = ['^bump (?P<crate>\\S+) (?P<version>\\S+)$']\n",
+        );
+
+        let config = ChangeLogConfig::from_file(&file).unwrap();
+
+        assert_eq!(config.dependency_collapse().len(), 1);
+    }
+
+    #[test]
+    fn an_empty_list_of_collapse_patterns_is_kept() {
+        let (_dir, file) = create_temp_config_file("dependency-collapse = []\n");
+
+        let config = ChangeLogConfig::from_file(&file).unwrap();
+
+        assert!(config.dependency_collapse().is_empty());
+    }
+
+    #[test]
+    fn a_collapse_pattern_that_is_not_valid_is_an_error() {
+        for bad in ["(", r"^update (\S+) to (\S+)$", r"^update (?P<name>\S+)$"] {
+            let (_dir, file) =
+                create_temp_config_file(&format!("dependency-collapse = ['{bad}']\n"));
+
+            let error = ChangeLogConfig::from_file(&file).unwrap_err();
+
+            assert!(
+                matches!(&error, Error::InvalidCollapsePattern(p, _) if p == bad),
+                "{bad}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_collapse_patterns_are_set_and_a_bad_one_changes_nothing() {
+        let mut config = ChangeLogConfig::default();
+        config
+            .set_dependency_collapse([r"^bump (?P<crate>\S+)$"])
+            .unwrap();
+        assert_eq!(config.dependency_collapse(), [r"^bump (?P<crate>\S+)$"]);
+
+        let error = config
+            .set_dependency_collapse([r"^ok (?P<crate>\S+)$", "("])
+            .unwrap_err();
+
+        assert!(matches!(error, Error::InvalidCollapsePattern(p, _) if p == "("));
+        assert_eq!(config.dependency_collapse(), [r"^bump (?P<crate>\S+)$"]);
+    }
+
+    #[test]
+    fn the_collapse_patterns_survive_a_round_trip_through_a_file() {
+        let mut config = ChangeLogConfig::default();
+        config
+            .set_dependency_collapse([r"^bump (?P<crate>\S+)$"])
+            .unwrap();
+
+        let (_dir, file) = create_temp_config_file(&toml::to_string(&config).unwrap());
+        let back = ChangeLogConfig::from_file(&file).unwrap();
+
+        assert_eq!(back.dependency_collapse(), [r"^bump (?P<crate>\S+)$"]);
     }
 }

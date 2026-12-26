@@ -39,6 +39,11 @@ pub enum Error {
     /// An advisory template is not a valid regular expression
     #[error("advisory template `{0}` is not a valid regular expression: {1}")]
     InvalidAdvisoryTemplate(String, String),
+
+    /// A dependency collapse pattern is not a valid regular expression, or has
+    /// no group named `crate`
+    #[error("dependency collapse pattern `{0}` is not valid: {1}")]
+    InvalidCollapsePattern(String, String),
     // /// Error from the regex crate
     // #[error("Regex says: {0}")]
     // RegexError(#[from] regex::Error),
