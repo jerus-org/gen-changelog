@@ -33,11 +33,13 @@
 ## Main Features
 
 - **Commit Categorization**: Uses [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) specification to automatically categorise commits and filter them for changelog inclusion
-- **Summary Counts**: Displays a count for each group a release lists, so the counts match the commits shown. Commits in a group that is not published are not counted; uncategorised commits are counted under Miscellaneous when `--include-unrecognised-commits` lists them
+- **Summary Counts**: Displays a count for each group a release lists, so the counts match the commits in each group. The updates under Dependencies are one line, which stands for all the commits counted. Commits in a group that is not published are not counted; uncategorised commits are counted under Miscellaneous when `--include-unrecognised-commits` lists them
 - **Detailed Commit Summaries**: Shows commit details for Added, Fixed, Changed, Performance, and Security categories
 - **Breaking Changes First**: Commits marked breaking (`!` or a `BREAKING CHANGE:` footer) are always listed first, under their own heading, whatever their type or the publish settings
-- **Security Group**: Lists commits of the `security` and `dependency` types under Security, which is published by default. The scope of a commit does not choose its group, so a `chore(deps)` update is not a Security change
+- **Security Group**: Lists commits of the `security` type under Security, which is published by default. Commits of the `dependency` type are listed under Dependencies, also published by default. A commit with a scope in `dependency-scopes`, which is `deps` and `deps-dev` unless the configuration says otherwise, is listed under Dependencies whatever its type, so a `chore(deps)` update is not a Security change; `dependency-scopes = []` chooses no group. A commit that names an advisory id (`RUSTSEC`, `CVE` or `GHSA`, or a format of your own in `advisory-templates`) is listed there too, whatever its type, whether the commit fixes the advisory or accepts it. The updates under Dependencies are listed once per release, each crate at its newest version, as `dependency-collapse` says.
+- **Deprecated and Removed Groups**: A `Removed:` or `Deprecated:` footer lists a commit of any type under Removed or Deprecated, which are published by default, with the text of the footer under the entry. A breaking commit stays under Breaking Changes only.
 - **Yanked Releases**: Marks the headings of yanked releases `[YANKED]`, from a file of versions that a person or a tool writes
+- **Entry Prefix**: Shows the subject of a commit as written, without its type (`cli: add a flag`) or with the description only (`add a flag`), as `entry-prefix` says. Entries under Breaking Changes and Miscellaneous keep the full subject.
 - **Flexible Configuration**: Configurable mapping of commit types to headings, customizable heading display options, and optional commit summary counts
 ## Gen-changelog Library Documentation
 
@@ -55,7 +57,7 @@ Or by configuring the dependencies manually in `Cargo.toml`:
 
 ```toml
 [dependencies]
-gen-changelog = "0.2.0"
+gen-changelog = "0.3.0"
 ```
 
 ### Default Configuration
@@ -69,20 +71,21 @@ The library provides sensible defaults for conventional commit types:
 | Added                  | feat                 | ✓         |
 | Fixed                  | fix                  | ✓         |
 | Changed                | refactor             | ✓         |
-| Security               | security, dependency | ✗         |
+| Security               | security             | ✗         |
+| Dependencies           | dependency           | ✓         |
 | Build                  | build                | ✗         |
 | Documentation          | doc, docs            | ✗         |
 | Chore                  | chore                | ✗         |
 | Continuous Integration | ci                   | ✗         |
 | Testing                | test                 | ✗         |
-| Deprecated             | deprecated           | ✗         |
-| Removed                | removed              | ✗         |
+| Deprecated             | deprecated           | ✓         |
+| Removed                | removed              | ✓         |
 | Performance            | perf                 | ✓         |
 | Style                  | style                | ✗         |
 | Reverted               | revert               | ✗         |
 | Miscellaneous          | misc                 | ✗         |
 
-By default, only `Added`, `Fixed`, `Changed`, `Performance`, and `Security` groups are published in the changelog.
+By default, only `Added`, `Fixed`, `Changed`, `Performance`, `Security` and `Dependencies` groups are published in the changelog.
 
 ### Breaking Changes
 
@@ -99,6 +102,10 @@ Readers consult a change log mainly to learn what will break when they upgrade, 
 
 - **Case**: commit types are matched case-insensitively, as Conventional Commits requires (`FEAT:`, `Feat:` and `feat:` are the same type), and so are the `cc-types` in the configuration. The commit is shown as written. Any capitalised word followed by `: ` is read as a type, so a title such as `Note: ...` is conventional with an unrecognised type, and `Note!: ...` is breaking.
 - **Unrecognised types**: a commit whose type has no group (for example `wip:`), and a commit that is not a Conventional Commit, is left out of the change log by default. The command line reports how many were left out. To list them, under a `### Miscellaneous` heading after the other groups and counted in the summary, set `include-unrecognised-commits = true` in the configuration file or pass `--include-unrecognised-commits`. In the library, use `ChangeLogBuilder::with_include_unrecognised_commits` and `ChangeLog::unlisted_commits`. A breaking commit is always listed under Breaking Changes. Types that have a group but are not published, such as `chore`, `docs` and `style`, are configured to be left out and are not affected: publish their group to list them.
+- **Advisory ids**: a commit whose subject or body names an advisory, such as `RUSTSEC-2026-0204`, is listed under `Security` when that group is published, whatever its type. It lists the commits that fix an advisory and the commits that accept one, so write the reason for accepting it in a `Security:` footer, which is printed under the entry, or in the subject. A `Security:` footer lists a commit under `Security` on its own, whatever its type, even with no reason. The footer has to be in the footer block, not a line of prose in the middle of a paragraph. The footer block is the first line of a paragraph, or a line in a paragraph that starts with a footer. A footer typed directly under a line of prose, with no blank line before it, is not in it. `advisory-templates` in the configuration file lists the regular expressions that recognise an id, and replaces the defaults (`RUSTSEC`, `CVE` and `GHSA` ids, in any case); an empty list turns the rule off. The group must be named `Security`. In the library, use `ChangeLogConfig::set_advisory_templates`, which returns `Error::InvalidAdvisoryTemplate` for a template that is not a regular expression. A breaking commit stays under Breaking Changes.
+- **Dependency updates**: `dependency-scopes` in the configuration file lists the commit scopes that mark a dependency update, `deps` and `deps-dev` by default, and a commit with one of them is listed under `Dependencies` whatever its type. An empty list chooses no group. A breaking commit stays under Breaking Changes, and a commit that names an advisory or has a `Security:` footer goes under `Security` first. In the library, use `ChangeLogConfig::set_dependency_scopes`; the command line calls `ChangeLogConfig::publish_dependencies` as well, which adds the `Dependencies` group to a configuration file written before it existed, and a library user who builds a configuration from such a file must call it to get the same. The updates under `Dependencies` are listed once per crate, at the version of its newest commit, by the patterns of `dependency-collapse`, which recognise Renovate and Dependabot by default: use `ChangeLogConfig::set_dependency_collapse`, which returns `Error::InvalidCollapsePattern` for a pattern that is not a regular expression or has no group named `crate`, and an empty list turns the rule off.
+- **Deprecations and removals**: a `Removed:` or `Deprecated:` footer lists a commit under `Removed` or `Deprecated` whatever its type, so a `refactor` that drops a flag can say so, and its text is printed under the entry. Both groups are published by default and a group that is not published leaves the commit in its own group. A breaking commit stays under Breaking Changes, so a removal that is a breaking change is listed once, with its `BREAKING CHANGE:` description; a commit that names an advisory or has a `Security:` footer goes under `Security` first, a commit with a dependency scope stays under `Dependencies`, and `Removed:` comes before `Deprecated:`. The footer has to be in the footer block, not a line of prose in the middle of a paragraph. The footer block is the first line of a paragraph, or a line in a paragraph that starts with a footer. The groups are published on every run, so a configuration file cannot keep them unpublished; use `--remove-groups`. The command line calls `ChangeLogConfig::publish_lifecycle`, which adds the two groups to a configuration file written before they existed, and a library user who builds a configuration from such a file must call it to get the same.
+- **Entry prefix**: `entry-prefix` in the configuration file, or `--entry-prefix` on the command line, is `full` (the subject as written, the default), `scope` (`cli: add a flag`) or `none` (`add a flag`). Entries under Breaking Changes and Miscellaneous keep the full subject. In the library, use `ChangeLogConfig::set_entry_prefix` with an `EntryPrefix`.
 
 ### Configuration File
 
@@ -275,6 +282,7 @@ gen-changelog generate [OPTIONS]
 | `--name <NAME>`                     | Name of the change log file                                                                                | `CHANGELOG.md`          |
 | `--include-merge-commits`           | Include merge commits in the change log                                                                    | -                       |
 | `--include-unrecognised-commits`    | List commits with an unrecognised type, and commits that are not conventional commits, under Miscellaneous | -                       |
+| `--entry-prefix <ENTRY_PREFIX>`     | What an entry shows of the `type(scope):` prefix: `full`, `scope` or `none`                                | `full`                  |
 | `--keep-earlier-releases`           | With a package, write the releases before its own tags even if no commit relates to it                     | -                       |
 | `--yanked-file <YANKED_FILE>`       | List of yanked versions to mark in the change log; `yanked.toml` is read when it is there                  | `yanked.toml`           |
 
@@ -340,6 +348,8 @@ To generate a configuration file with default settings and helpful comments:
 gen-changelog config --save
 ```
 
+Saving the same configuration twice writes the same file, so a saved file compares cleanly in a diff. The `[groups.<Name>]` tables follow the order of `[headings]`, then the remaining groups come by name, and the types of a group are sorted.
+
 ### How It Works
 
 1. **Analyses Git History**: Scans your repository's commit messages
@@ -354,7 +364,8 @@ gen-changelog recognizes the types named by the Conventional Commits specificati
 - **feat**: New features (`Added`)
 - **fix**: Bug fixes (`Fixed`)
 - **refactor**: Code refactoring (`Changed`)
-- **security**, **dependency**: Security fixes and dependency updates (`Security`)
+- **security**: Security fixes (`Security`)
+- **dependency**: Dependency updates (`Dependencies`, published by default)
 - **perf**: Performance improvements (`Performance`, published by default)
 - **style**: Code style changes (`Style`)
 - **revert**: Reverted changes (`Reverted`)
@@ -363,14 +374,61 @@ gen-changelog recognizes the types named by the Conventional Commits specificati
 - **build**: Build system changes (`Build`)
 - **ci**: Continuous integration changes (`Continuous Integration`)
 - **chore**: Maintenance tasks (`Chore`)
-- **deprecated**, **removed**: Deprecations and removals (`Deprecated`, `Removed`)
+- **deprecated**, **removed**: Deprecations and removals (`Deprecated`, `Removed`, published by default). A `Deprecated:` or `Removed:` footer lists a commit of any type under them too, as below.
 - **misc**: Anything else (`Miscellaneous`)
 
-Types are case-insensitive. Only `Added`, `Fixed`, `Changed`, `Performance` and `Security` are published by default; publish another group to list its commits (`--add-groups` takes the group name, for example `--add-groups reverted`, not the commit type), or add a group of your own for a type that is not listed here. Commits whose type no group lists are left out unless `include-unrecognised-commits` is set.
+Types are case-insensitive. Only `Added`, `Fixed`, `Changed`, `Performance`, `Security`, `Dependencies`, `Deprecated` and `Removed` are published by default; publish another group to list its commits (`--add-groups` takes the group name, for example `--add-groups reverted`, not the commit type), or add a group of your own for a type that is not listed here. Commits whose type no group lists are left out unless `include-unrecognised-commits` is set. The groups of the `[groups]` table decide where a type goes, `chore` included: add `chore` to the `cc-types` of a published group, and take it out of `Chore`, to list chores there. A `chore` that no group has goes to `Chore`. A type that two groups list goes to the group whose name sorts last, and the run warns about it, so keep each type in one group.
 
 Every release has its section, and its link. A release with nothing to list, because its commits are all left out (their groups are not published or their types are not recognised) or because it has no commits, or none that relate to the package, has the line `No notable changes.` An unreleased section with nothing to list has neither a heading nor a link.
 
-`Security` is published without any entry in the configuration: a configuration with no `Security` group gets the default one, for the `security` and `dependency` types it does not already map elsewhere. Use `--remove-groups security` to leave it out.
+`Security` is published without any entry in the configuration: a configuration with no `Security` group gets the default one, for the `security` type if it does not already map it elsewhere. Use `--remove-groups security` to leave it out.
+
+`Dependencies` is published the same way, for the `dependency` type. A configuration file written before the group existed keeps its `dependency` type where the file puts it, and gets the group because the scopes below are set by default. Use `--remove-groups dependencies` to leave it out.
+
+The `dependency-scopes` of the configuration file name the commit scopes that mark a dependency update, matched in any case: with `dependency-scopes = ["deps"]`, `fix(deps): update rust crate clap to 4.6.7` and `chore(deps): lock file maintenance` are listed under `Dependencies` whatever their type. The list is `deps` and `deps-dev` by default, which are the scopes Renovate and Dependabot write, so the updates are listed under `Dependencies` without a line of configuration. A list in the file replaces the default one, and `dependency-scopes = []` chooses no group: the updates stay where their type puts them. A commit whose scope is `deps` but is not an update, such as `fix(deps): handle the deps module`, is listed there too, so name your own scopes, or set the empty list, for a project with such a module. A commit is placed by the first rule that applies: a breaking commit stays under Breaking Changes; a commit that names an advisory, or has a `Security:` footer, goes under `Security`; any other commit with a dependency scope goes under `Dependencies`; a commit with a `Removed:` footer goes under `Removed`, and one with a `Deprecated:` footer under `Deprecated`; then the type of the commit decides. Scope names are trimmed, and a blank one is ignored. When `Dependencies` is not published (`--remove-groups dependencies`) the commit stays in its own group.
+
+The updates under `Dependencies` are listed once per release, because Renovate and Dependabot open a pull request for each new version of a crate. With `dependency-scopes = ["deps"]`, a release with `fix(deps): update rust crate clap to 4.6.6`, `fix(deps): update rust crate uuid to 1.29.0` and `fix(deps): update rust crate clap to 4.6.7` has one entry, `Updated dependencies: clap 4.6.7, uuid 1.29.0`: each crate once, at the version of its newest commit, which is the first in the order of the commits and so not always the highest version. The `dependency-collapse` of the configuration file lists the regular expressions that recognise an update in the subject of a commit. Each has a group named `crate`, and may have one named `version`; the first that matches decides, and a subject that matches none is listed as it is. The defaults recognise Renovate (`update rust crate clap to 4.6.7`), Dependabot (`bump clap from 4.6.6 to 4.6.7`) and `lock file maintenance`, in any case, with a gitmoji, as a symbol or a `:shortcode:`, before the type and the suffix of a squash merge (`(#123)`), of Renovate (`- autoclosed`) or of Dependabot (`in /dir`). A pattern reads the subject as it is listed, gitmoji included, and a match with an empty `crate` is ignored. A list in the file replaces the defaults, and an empty list lists every update. A release with only one crate keeps the subject of its newest commit. With summary counts on, `Dependencies` still counts the commits, so the line stands for all of them. Only the entries under `Dependencies` are combined, so a breaking update, or one that names an advisory, keeps its own entry, and the intermediate versions stay in the git history.
+
+An entry is the subject of its commit as written, so it keeps its type and scope under a heading that already names the type: `fix(cli): add a flag` under `Fixed`. The `entry-prefix` of the configuration file, or `--entry-prefix` on the command line, chooses what an entry shows: `full`, the default, is the subject as written; `scope` drops the type and keeps the scope, `cli: add a flag`; `none` shows the description only, `add a flag`. The option on the command line overrides the file, and a value that is not one of the three stops the run with an error that names them. A gitmoji stays, and a commit that is not a Conventional Commit is listed as it is. The entries under Breaking Changes and Miscellaneous always keep the full subject, because those headings do not name a type: the `!` is the point of a breaking entry, and the type is the only hint of what an unrecognised commit such as `wip(cli): half done` was. The reason of a `Security:` footer prints under its entry whatever the setting, and the patterns of `dependency-collapse` still read the subject as written, so a setting of `none` does not change what they recognise. Under `none` two entries of a release can read the same when only their scope told them apart, and `scope` keeps that.
+
+A commit that names an advisory, in its subject or its body, or that has a `Security:` footer, is listed under `Security` whatever its type, as the commits that fix an advisory and the commits that accept one are what a reader of that section looks for: `fix(deps): bump crossbeam-epoch (RUSTSEC-2026-0204)` and `chore: update anyhow to fix CVE-2026-12345` are fixes, `chore(deny): accept RUSTSEC-2026-0001, dev-dependency only` is an accepted risk, and a commit that is not a Conventional Commit is listed the same way. An entry shows the subject of the commit, and under `Security` it also shows the reason of a `Security:` footer, in the way a breaking change shows its description. Write the reason for accepting an advisory there, or in the subject:
+
+```text
+chore(deny): accept RUSTSEC-2026-0001
+
+Security: dev dependency only, not reachable from the tool
+```
+
+The token is matched in any case, as git trailers are, and has to be followed by a space or the end of the line. It has to be in the footer block: the first line of a paragraph, or a line in a paragraph that starts with a footer, so a line of prose such as `Security: all good` in the middle of a paragraph is not a footer. The reason runs from the footer's line to the next blank line or footer, a `BREAKING CHANGE:` footer included, and only the first `Security:` footer is shown. It is shown only for a commit listed under `Security`, so it is not shown for a breaking commit, which is listed under Breaking Changes with its breaking description; the rest of the body is not printed. A `Security:` footer is enough on its own: the author says the commit belongs under `Security`, with or without a reason and with or without an advisory id. A commit that does not say why is still listed, and the reader cannot tell why it was accepted.
+
+A `Removed:` or `Deprecated:` footer does the same for `Removed` and `Deprecated`, so a `refactor` that drops a flag, or a `feat` that adds its replacement, can say what is going or gone without a type of its own:
+
+```text
+refactor(cli): drop the old flag
+
+Removed: `--old`, use `--new`
+```
+
+```text
+feat(cli): add --new
+
+Deprecated: `--old` goes in 1.0
+```
+
+The two groups are published on every run, so a configuration file cannot keep them unpublished: `--remove-groups removed` discards one, and the commit then stays in its own group. The footer is matched in any case, and the token has to be followed by a space or the end of the line. It has to be in the footer block: the first line of a paragraph, or a line after another footer, so a line of prose such as `Removed: unused import` in the middle of a paragraph is not a footer. Its text runs to the next blank line or footer and is printed under the entry, and the text is optional. A commit with both footers is listed under `Removed`, and one with `Security:` is listed under `Security` first. A commit with a dependency scope stays under `Dependencies` whatever its body says, because the body of an update often quotes release notes. A breaking commit is listed under Breaking Changes only: a removal is usually a breaking change, and it is listed once, with the description of its `BREAKING CHANGE:` footer, so put what is gone in that description. A configuration file written before the groups existed gains them, empty if the file maps `deprecated` or `removed` to another group.
+
+The `advisory-templates` of the configuration file are the regular expressions that recognise an id. The defaults match `RUSTSEC-YYYY-NNNN`, `CVE-YYYY-NNNN` (four digits or more) and `GHSA-xxxx-xxxx-xxxx`, each as a whole word and in any case:
+
+```toml
+advisory-templates = [
+    '(?i)\bRUSTSEC-\d{4}-\d{4}\b',
+    '(?i)\bCVE-\d{4}-\d{4,}\b',
+    '(?i)\bGHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}\b',
+    '\bOSV-\d{4}-\d+\b',
+]
+```
+
+The list in the file replaces the default one, so to add an id format, keep the defaults and add yours, as above. An empty list, `advisory-templates = []`, turns the rule off. A template that is not a regular expression stops the run and is named in the error. A commit that is breaking stays under Breaking Changes. The rule lists a commit under the group named `Security`, and only when that group is published: with `--remove-groups security`, or with no group of that name, the commit stays in its own group.
 
 ### Packages
 

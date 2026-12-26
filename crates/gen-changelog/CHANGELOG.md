@@ -3,11 +3,61 @@
 
 All notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.3.0] - 2026-12-26
+
+Summary: Breaking Changes[6], Added[2], Changed[2], Fixed[5]
+
+### Breaking Changes
+
+ - fix!: read the Security footer in the footer block
+   a Security: line that is not in the footer block no
+   longer lists the commit under Security, including one typed directly
+   under a line of prose with no blank line before it. Put a blank line
+   before the footer.
+ - feat!: list Removed and Deprecated footers
+   the Deprecated and Removed groups are published by
+   default, so a commit of the deprecated or removed type is now listed,
+   and a saved file that holds either group unpublished now publishes it.
+   Use --remove-groups to discard one.
+ - feat!: make deps and deps-dev the default scopes
+   a commit with the scope deps or deps-dev is listed
+   under Dependencies by default, whatever its type; set
+   dependency-scopes = [] to keep the updates where their type puts them.
+ - feat!: list dependency updates once per crate
+   Error has a new variant, InvalidCollapsePattern, so
+   code that matches Error without a catch-all arm must handle it, and the
+   updates under Dependencies are one line by default.
+ - feat!: list dependency updates under Dependencies
+   the default dependency type is listed under
+   Dependencies, not Security, and a Security: footer lists a commit under
+   Security whatever its scope.
+ - feat!: list advisory commits under Security
+   Error has a new variant, InvalidAdvisoryTemplate, so
+   code that matches Error without a catch-all arm must handle it.
+
+### Added
+
+ - feat: choose how much of the prefix an entry shows
+ - feat: show the reason of a Security footer
+
+### Fixed
+
+ - fix: write the saved configuration in a fixed order
+ - fix: let chore follow the groups mapping
+ - fix(deps): lock file maintenance
+ - fix(deps): update rust crate uuid to 1.30.0
+ - fix(deps): update rust crate thiserror to 2.0.24
+
+### Changed
+
+ - refactor: name the method in Group::cc_types
+ - refactor: use a method path for the template copy
 
 ## [0.2.0] - 2026-12-23
 
-Summary: Breaking Changes[1], Added[1], Fixed[4], Testing[1]
+Summary: Breaking Changes[1], Added[1], Fixed[4]
 
 ### Breaking Changes
 
@@ -28,7 +78,7 @@ Summary: Breaking Changes[1], Added[1], Fixed[4], Testing[1]
 
 ## [0.1.16] - 2026-12-21
 
-Summary: Chore[1], Fixed[8]
+Summary: Fixed[8]
 
 ### Fixed
 
@@ -43,7 +93,7 @@ Summary: Chore[1], Fixed[8]
 
 ## [0.1.15] - 2026-12-21
 
-Summary: Added[1], Changed[1], Chore[1], Documentation[1], Fixed[10], Testing[1]
+Summary: Added[1], Changed[1], Fixed[10]
 
 ### Added
 
@@ -68,7 +118,7 @@ Summary: Added[1], Changed[1], Chore[1], Documentation[1], Fixed[10], Testing[1]
 
 ## [0.1.14] - 2026-12-18
 
-Summary: Added[1], Changed[1], Chore[1], Fixed[10]
+Summary: Added[1], Changed[1], Fixed[10]
 
 ### Added
 
@@ -93,7 +143,7 @@ Summary: Added[1], Changed[1], Chore[1], Fixed[10]
 
 ## [0.1.13] - 2026-10-25
 
-Summary: Chore[1], Fixed[14]
+Summary: Fixed[14]
 
 ### Fixed
 
@@ -114,7 +164,7 @@ Summary: Chore[1], Fixed[14]
 
 ## [0.1.12] - 2026-07-24
 
-Summary: Chore[1], Fixed[2]
+Summary: Fixed[2]
 
 ### Fixed
 
@@ -123,7 +173,7 @@ Summary: Chore[1], Fixed[2]
 
 ## [0.1.11] - 2026-07-21
 
-Summary: Chore[1], Fixed[1]
+Summary: Fixed[1]
 
 ### Fixed
 
@@ -131,7 +181,7 @@ Summary: Chore[1], Fixed[1]
 
 ## [0.1.10] - 2026-07-21
 
-Summary: Chore[1], Fixed[6], Testing[1]
+Summary: Fixed[6]
 
 ### Fixed
 
@@ -144,7 +194,7 @@ Summary: Chore[1], Fixed[6], Testing[1]
 
 ## [0.1.9] - 2026-06-30
 
-Summary: Chore[1], Fixed[12]
+Summary: Fixed[12]
 
 ### Fixed
 
@@ -163,7 +213,7 @@ Summary: Chore[1], Fixed[12]
 
 ## [0.1.8] - 2026-03-28
 
-Summary: Chore[1], Fixed[12]
+Summary: Fixed[12]
 
 ### Fixed
 
@@ -182,15 +232,15 @@ Summary: Chore[1], Fixed[12]
 
 ## [0.1.7] - 2026-02-26
 
-Summary: Chore[1]
+No notable changes.
 
 ## [0.1.6] - 2026-02-21
 
-Summary: 
+No notable changes.
 
 ## [0.1.5] - 2026-02-21
 
-Summary: Added[3], Changed[6], Chore[2], Fixed[11], Style[1]
+Summary: Added[3], Changed[6], Fixed[11]
 
 ### Added
 
@@ -243,56 +293,57 @@ Summary: Fixed[13]
 
 ## [0.1.3] - 2025-09-28
 
-Summary: 
+No notable changes.
 
 ## [0.1.2] - 2025-09-26
 
-Summary: 
+No notable changes.
 
 ## [0.1.1] - 2025-09-26
 
-Summary: 
+No notable changes.
 
 ## [0.1.0] - 2025-09-16
 
-Summary: 
+No notable changes.
 
 ## [0.0.8] - 2025-09-12
 
-Summary: 
+No notable changes.
 
 ## [0.0.7] - 2025-09-11
 
-Summary: 
+No notable changes.
 
 ## [0.0.6] - 2025-09-09
 
-Summary: 
+No notable changes.
 
 ## [0.0.5] - 2025-09-09
 
-Summary: 
+No notable changes.
 
 ## [0.0.4] - 2025-09-09
 
-Summary: 
+No notable changes.
 
 ## [0.0.3] - 2025-09-09
 
-Summary: 
+No notable changes.
 
 ## [0.0.2] - 2025-09-09
 
-Summary: 
+No notable changes.
 
-## [0.0.1] - 
+## [0.0.1] - 2025-09-08
 
-Summary: 
+No notable changes.
 
 ## [0.0.0] - 2025-08-22
 
-Summary: 
+No notable changes.
 
+[0.3.0]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.2.0...gen-changelog-v0.3.0
 [0.2.0]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.1.16...gen-changelog-v0.2.0
 [0.1.16]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.1.15...gen-changelog-v0.1.16
 [0.1.15]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.1.14...gen-changelog-v0.1.15
