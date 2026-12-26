@@ -27,6 +27,9 @@ const BREAKING_HEADING: &str = "Breaking Changes";
 /// Heading for the chores that no group of the configuration places.
 const CHORE_HEADING: &str = "Chore";
 
+/// Heading for the commits of a dependency scope, when it is published.
+const DEPENDENCIES_HEADING: &str = "Dependencies";
+
 /// Heading for the commits that name an advisory, when it is published.
 const SECURITY_HEADING: &str = "Security";
 const MISCELLANEOUS_HEADING: &str = "Miscellaneous";
@@ -53,6 +56,8 @@ pub(crate) struct Section {
     groups_mapping: BTreeMap<String, String>,
     // the templates that recognise an advisory id in a commit
     advisories: Option<RegexSet>,
+    // the scopes, in lower case, that mark a dependency update
+    dependency_scopes: Vec<String>,
     // commits in the section by group
     commits: BTreeMap<String, Vec<ConvCommit>>,
     // the section is written even when it has no commits: the version being
@@ -99,6 +104,7 @@ impl Section {
             include_unrecognised,
             groups_mapping: group_mapping.to_owned(),
             advisories: None,
+            dependency_scopes: Vec::new(),
             commits: Default::default(),
             always_written: false,
         }
@@ -107,6 +113,16 @@ impl Section {
     /// The commits that match one of `advisories` are listed under `Security`.
     pub(crate) fn with_advisories(mut self, advisories: &Option<RegexSet>) -> Self {
         self.advisories = advisories.clone();
+        self
+    }
+
+    /// The commits with one of `scopes` are listed under `Dependencies`.
+    pub(crate) fn with_dependency_scopes(mut self, scopes: &[String]) -> Self {
+        self.dependency_scopes = scopes
+            .iter()
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
         self
     }
 
@@ -311,6 +327,8 @@ impl Section {
 
         let group = if self.lists_as_security(advisory) {
             SECURITY_HEADING.to_string()
+        } else if let Some(group) = self.dependency_group(commit) {
+            group
         } else {
             let kind = kind.to_lowercase();
             match self.groups_mapping.get(&kind) {
@@ -346,7 +364,21 @@ impl Section {
         advisory && self.headings.contains(SECURITY_HEADING)
     }
 
-    /// Whether the subject or the body of a commit names an advisory.
+    /// `Dependencies` for a commit with a dependency scope, when that group is
+    /// published. None when the commit has no such scope or the group is not
+    /// published.
+    fn dependency_group(&self, commit: &ConvCommit) -> Option<String> {
+        let scope = commit.scope()?.to_lowercase();
+        if !self.dependency_scopes.contains(&scope) || !self.headings.contains(DEPENDENCIES_HEADING)
+        {
+            return None;
+        }
+
+        Some(DEPENDENCIES_HEADING.to_string())
+    }
+
+    /// Whether the subject or the body of a commit names an advisory. A
+    /// `Security:` footer says the same, so `add_commit` counts it too.
     fn names_an_advisory(&self, summary: Option<&str>, message: Option<&str>) -> bool {
         self.advisories.as_ref().is_some_and(|templates| {
             [summary, message]
@@ -358,7 +390,8 @@ impl Section {
 
     pub(crate) fn add_commit(&mut self, summary: Option<&str>, message: Option<&str>) {
         let conventional_commit = ConvCommit::new(summary, message);
-        let advisory = self.names_an_advisory(summary, message);
+        let advisory =
+            self.names_an_advisory(summary, message) || conventional_commit.has_security_footer();
         if let Some(k) = conventional_commit.kind() {
             self.add_conventional_commit(&conventional_commit, &k, advisory);
         } else {
@@ -993,13 +1026,50 @@ mod security_reason_tests {
     }
 
     #[test]
-    fn the_footer_of_an_entry_under_another_heading_is_not_printed() {
+    fn a_footer_lists_the_commit_under_security_whatever_its_type() {
         let mut s = section();
-        s.add_commit(Some("fix: tidy"), Some("Security: not about an advisory"));
+        s.add_commit(
+            Some("fix: tidy"),
+            Some("Security: closes a reported weakness"),
+        );
 
         let md = s.section_markdown();
-        assert!(md.contains("### Fixed"), "{md}");
-        assert!(!md.contains("not about an advisory"), "{md}");
+        assert!(
+            md.contains("### Security\n\n - fix: tidy\n   closes a reported weakness\n"),
+            "{md}"
+        );
+        assert!(!md.contains("### Fixed"), "{md}");
+    }
+
+    #[test]
+    fn a_footer_without_a_reason_lists_the_commit_and_prints_no_reason() {
+        let mut s = section();
+        s.add_commit(Some("fix: tidy"), Some("Security:"));
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Security\n\n - fix: tidy\n\n"), "{md}");
+    }
+
+    #[test]
+    fn a_commit_that_is_not_conventional_is_listed_by_its_footer() {
+        let mut s = section();
+        s.add_commit(Some("Tighten the parser"), Some("Security: a reason"));
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Security"), "{md}");
+        assert!(md.contains("Tighten the parser\n   a reason\n"), "{md}");
+    }
+
+    #[test]
+    fn without_the_security_heading_the_footer_keeps_the_commit_in_its_group() {
+        let headings: BTreeMap<u8, String> = [(1, "Fixed".to_string())].into();
+        let mapping = BTreeMap::from([("fix".to_string(), "Fixed".to_string())]);
+        let mut s = Section::new(None, &headings, true, &mapping, false, false);
+        s.add_commit(Some("fix: tidy"), Some("Security: not shown here"));
+
+        let md = s.section_markdown();
+        assert!(md.contains("### Fixed\n\n - fix: tidy\n\n"), "{md}");
+        assert!(!md.contains("not shown here"), "{md}");
     }
 
     #[test]
@@ -1100,5 +1170,223 @@ mod chore_tests {
 
         let md = s.section_markdown();
         assert!(!md.contains("tidy the parser"), "{md}");
+    }
+}
+
+#[cfg(test)]
+mod dependency_tests {
+    //! A commit with a dependency scope is listed under `Dependencies`, whatever
+    //! its type, unless it is breaking or it names an advisory; with a
+    //! `Security:` footer it is listed under `Security`.
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    fn section_with(headings: &[&str], scopes: &[&str]) -> Section {
+        let headings: BTreeMap<u8, String> = headings
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (i as u8 + 1, h.to_string()))
+            .collect();
+        let mapping = BTreeMap::from([
+            ("feat".to_string(), "Added".to_string()),
+            ("fix".to_string(), "Fixed".to_string()),
+            ("chore".to_string(), "Chore".to_string()),
+            ("dependency".to_string(), "Dependencies".to_string()),
+        ]);
+        let advisories = RegexSet::new([r"\bRUSTSEC-\d{4}-\d{4}\b"]).ok();
+        let scopes: Vec<String> = scopes.iter().map(|s| s.to_string()).collect();
+
+        Section::new(None, &headings, true, &mapping, false, false)
+            .with_advisories(&advisories)
+            .with_dependency_scopes(&scopes)
+    }
+
+    fn section() -> Section {
+        section_with(&["Added", "Fixed", "Security", "Dependencies"], &["deps"])
+    }
+
+    /// The text under `heading`, up to the next heading.
+    fn under(md: &str, heading: &str) -> String {
+        let Some(start) = md.find(&format!("### {heading}\n")) else {
+            return String::new();
+        };
+        let rest = &md[start + 4..];
+        let end = rest.find("### ").unwrap_or(rest.len());
+        rest[..end].to_string()
+    }
+
+    #[test]
+    fn a_commit_with_a_dependency_scope_is_listed_under_dependencies() {
+        let mut s = section();
+        s.add_commit(Some("fix(deps): update rust crate clap to 4.6.7"), None);
+        s.add_commit(Some("chore(deps): lock file maintenance"), None);
+        s.add_commit(Some("fix: an ordinary fix"), None);
+
+        let md = s.section_markdown();
+        let deps = under(&md, "Dependencies");
+        assert!(deps.contains("update rust crate clap"), "{md}");
+        assert!(deps.contains("lock file maintenance"), "{md}");
+        assert!(!under(&md, "Fixed").contains("clap"), "{md}");
+        assert!(under(&md, "Fixed").contains("an ordinary fix"), "{md}");
+    }
+
+    #[test]
+    fn the_scope_is_matched_in_any_case() {
+        let mut s = section();
+        s.add_commit(Some("fix(DEPS): update rust crate clap"), None);
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Dependencies").contains("clap"), "{md}");
+    }
+
+    #[test]
+    fn a_scope_that_is_not_listed_keeps_its_group() {
+        let mut s = section();
+        s.add_commit(Some("fix(parser): handle a case"), None);
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Fixed").contains("handle a case"), "{md}");
+        assert!(!md.contains("### Dependencies"), "{md}");
+    }
+
+    #[test]
+    fn with_no_scopes_the_commit_keeps_its_group() {
+        let mut s = section_with(&["Added", "Fixed", "Security", "Dependencies"], &[]);
+        s.add_commit(Some("fix(deps): update rust crate clap"), None);
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Fixed").contains("clap"), "{md}");
+        assert!(!md.contains("### Dependencies"), "{md}");
+    }
+
+    #[test]
+    fn without_the_dependencies_heading_the_commit_keeps_its_group() {
+        let mut s = section_with(&["Added", "Fixed", "Security"], &["deps"]);
+        s.add_commit(Some("fix(deps): update rust crate clap"), None);
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Fixed").contains("clap"), "{md}");
+    }
+
+    #[test]
+    fn a_breaking_dependency_update_stays_under_breaking_changes() {
+        let mut s = section();
+        s.add_commit(Some("fix(deps)!: update rust crate clap to 5"), None);
+        s.add_commit(
+            Some("fix(deps): update rust crate serde"),
+            Some("BREAKING CHANGE: the output changes"),
+        );
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Breaking Changes").contains("clap to 5"), "{md}");
+        assert!(
+            under(&md, "Breaking Changes").contains("rust crate serde"),
+            "{md}"
+        );
+        assert!(!md.contains("### Dependencies"), "{md}");
+    }
+
+    #[test]
+    fn an_advisory_id_lists_the_update_under_security() {
+        let mut s = section();
+        s.add_commit(
+            Some("fix(deps): bump crossbeam-epoch (RUSTSEC-2026-0204)"),
+            None,
+        );
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Security").contains("crossbeam-epoch"), "{md}");
+        assert!(!md.contains("### Dependencies"), "{md}");
+    }
+
+    #[test]
+    fn a_security_footer_lists_the_update_under_security_with_its_reason() {
+        let mut s = section();
+        s.add_commit(
+            Some("chore(deps): update rust crate openssl"),
+            Some("Security: closes a reported weakness"),
+        );
+        s.add_commit(Some("chore(deps): update rust crate clap"), None);
+
+        let md = s.section_markdown();
+        assert!(
+            under(&md, "Security").contains(
+                "chore(deps): update rust crate openssl\n   closes a reported weakness\n"
+            ),
+            "{md}"
+        );
+        assert!(
+            under(&md, "Dependencies").contains("rust crate clap"),
+            "{md}"
+        );
+        assert!(!under(&md, "Dependencies").contains("openssl"), "{md}");
+    }
+
+    #[test]
+    fn a_security_footer_moves_a_commit_that_has_no_dependency_scope() {
+        let mut s = section();
+        s.add_commit(
+            Some("fix(parser): handle a case"),
+            Some("Security: a reason"),
+        );
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Security").contains("handle a case"), "{md}");
+        assert!(!under(&md, "Fixed").contains("handle a case"), "{md}");
+    }
+
+    #[test]
+    fn a_bare_security_footer_lists_a_dependency_update_under_security() {
+        let mut s = section();
+        s.add_commit(
+            Some("chore(deps): update rust crate openssl"),
+            Some("Security:"),
+        );
+
+        let md = s.section_markdown();
+        assert!(
+            under(&md, "Security").contains("rust crate openssl"),
+            "{md}"
+        );
+        assert!(!md.contains("### Dependencies"), "{md}");
+    }
+
+    #[test]
+    fn scope_names_are_trimmed_and_blank_ones_are_ignored() {
+        let mut s = section_with(
+            &["Added", "Fixed", "Security", "Dependencies"],
+            &[" deps ", "", "  "],
+        );
+        s.add_commit(Some("fix(deps): update rust crate clap"), None);
+        s.add_commit(Some("fix(parser): handle a case"), None);
+
+        let md = s.section_markdown();
+        assert!(
+            under(&md, "Dependencies").contains("rust crate clap"),
+            "{md}"
+        );
+        assert!(under(&md, "Fixed").contains("handle a case"), "{md}");
+    }
+
+    #[test]
+    fn a_security_footer_without_the_security_heading_keeps_the_update_in_dependencies() {
+        let mut s = section_with(&["Added", "Fixed", "Dependencies"], &["deps"]);
+        s.add_commit(
+            Some("chore(deps): update rust crate openssl"),
+            Some("Security: closes a reported weakness"),
+        );
+
+        let md = s.section_markdown();
+        assert!(under(&md, "Dependencies").contains("openssl"), "{md}");
+    }
+
+    #[test]
+    fn a_dependency_update_that_is_not_conventional_keeps_its_group() {
+        let mut s = section();
+        s.add_commit(Some("update rust crate clap (deps)"), None);
+
+        let md = s.section_markdown();
+        assert!(!md.contains("### Dependencies"), "{md}");
     }
 }

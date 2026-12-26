@@ -28,7 +28,8 @@ The library provides sensible defaults for conventional commit types:
 | Added                  | feat                 | ✓         |
 | Fixed                  | fix                  | ✓         |
 | Changed                | refactor             | ✓         |
-| Security               | security, dependency | ✗         |
+| Security               | security             | ✗         |
+| Dependencies           | dependency           | ✓         |
 | Build                  | build                | ✗         |
 | Documentation          | doc, docs            | ✗         |
 | Chore                  | chore                | ✗         |
@@ -41,7 +42,7 @@ The library provides sensible defaults for conventional commit types:
 | Reverted               | revert               | ✗         |
 | Miscellaneous          | misc                 | ✗         |
 
-By default, only `Added`, `Fixed`, `Changed`, `Performance`, and `Security` groups are published in the changelog.
+By default, only `Added`, `Fixed`, `Changed`, `Performance`, `Security` and `Dependencies` groups are published in the changelog.
 
 ### Breaking Changes
 
@@ -58,7 +59,8 @@ Readers consult a change log mainly to learn what will break when they upgrade, 
 
 - **Case**: commit types are matched case-insensitively, as Conventional Commits requires (`FEAT:`, `Feat:` and `feat:` are the same type), and so are the `cc-types` in the configuration. The commit is shown as written. Any capitalised word followed by `: ` is read as a type, so a title such as `Note: ...` is conventional with an unrecognised type, and `Note!: ...` is breaking.
 - **Unrecognised types**: a commit whose type has no group (for example `wip:`), and a commit that is not a Conventional Commit, is left out of the change log by default. The command line reports how many were left out. To list them, under a `### Miscellaneous` heading after the other groups and counted in the summary, set `include-unrecognised-commits = true` in the configuration file or pass `--include-unrecognised-commits`. In the library, use `ChangeLogBuilder::with_include_unrecognised_commits` and `ChangeLog::unlisted_commits`. A breaking commit is always listed under Breaking Changes. Types that have a group but are not published, such as `chore`, `docs` and `style`, are configured to be left out and are not affected: publish their group to list them.
-- **Advisory ids**: a commit whose subject or body names an advisory, such as `RUSTSEC-2026-0204`, is listed under `Security` when that group is published, whatever its type. It lists the commits that fix an advisory and the commits that accept one, so write the reason for accepting it in a `Security:` footer, which is printed under the entry, or in the subject. `advisory-templates` in the configuration file lists the regular expressions that recognise an id, and replaces the defaults (`RUSTSEC`, `CVE` and `GHSA` ids, in any case); an empty list turns the rule off. The group must be named `Security`. In the library, use `ChangeLogConfig::set_advisory_templates`, which returns `Error::InvalidAdvisoryTemplate` for a template that is not a regular expression. A breaking commit stays under Breaking Changes.
+- **Advisory ids**: a commit whose subject or body names an advisory, such as `RUSTSEC-2026-0204`, is listed under `Security` when that group is published, whatever its type. It lists the commits that fix an advisory and the commits that accept one, so write the reason for accepting it in a `Security:` footer, which is printed under the entry, or in the subject. A `Security:` footer lists a commit under `Security` on its own, whatever its type, even with no reason. `advisory-templates` in the configuration file lists the regular expressions that recognise an id, and replaces the defaults (`RUSTSEC`, `CVE` and `GHSA` ids, in any case); an empty list turns the rule off. The group must be named `Security`. In the library, use `ChangeLogConfig::set_advisory_templates`, which returns `Error::InvalidAdvisoryTemplate` for a template that is not a regular expression. A breaking commit stays under Breaking Changes.
+- **Dependency updates**: `dependency-scopes` in the configuration file lists the commit scopes, such as `deps`, that mark a dependency update, and a commit with one of them is listed under `Dependencies` whatever its type. The list is empty by default. A breaking commit stays under Breaking Changes, and a commit that names an advisory or has a `Security:` footer goes under `Security` first. In the library, use `ChangeLogConfig::set_dependency_scopes`; the command line calls `ChangeLogConfig::publish_dependencies` as well, which adds the `Dependencies` group to a configuration file written before it existed, and a library user who builds a configuration from such a file must call it to get the same.
 
 ### Configuration File
 
