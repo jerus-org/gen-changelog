@@ -1,4 +1,5 @@
 mod cc_commit;
+mod collapse;
 mod section_header;
 
 use std::{
@@ -8,7 +9,7 @@ use std::{
 };
 
 use git2::{Commit, Repository, Revwalk};
-use lazy_regex::regex::RegexSet;
+use lazy_regex::regex::{Regex, RegexSet};
 
 use crate::{
     change_log::{
@@ -58,6 +59,8 @@ pub(crate) struct Section {
     advisories: Option<RegexSet>,
     // the scopes, in lower case, that mark a dependency update
     dependency_scopes: Vec<String>,
+    // the patterns that recognise a dependency update to list once
+    dependency_collapse: Vec<Regex>,
     // commits in the section by group
     commits: BTreeMap<String, Vec<ConvCommit>>,
     // the section is written even when it has no commits: the version being
@@ -105,6 +108,7 @@ impl Section {
             groups_mapping: group_mapping.to_owned(),
             advisories: None,
             dependency_scopes: Vec::new(),
+            dependency_collapse: Vec::new(),
             commits: Default::default(),
             always_written: false,
         }
@@ -123,6 +127,14 @@ impl Section {
             .map(|s| s.trim().to_lowercase())
             .filter(|s| !s.is_empty())
             .collect();
+        self
+    }
+
+    /// The updates under `Dependencies` that match one of `patterns` are
+    /// listed once per crate. The patterns are checked by the configuration, and
+    /// one that is not a regular expression is left out.
+    pub(crate) fn with_dependency_collapse(mut self, patterns: &[String]) -> Self {
+        self.dependency_collapse = patterns.iter().filter_map(|p| Regex::new(p).ok()).collect();
         self
     }
 
@@ -555,6 +567,17 @@ impl Section {
     fn commits_markdown(&self, heading: &str, commits: &[ConvCommit]) -> Option<String> {
         if !self.is_listed(heading, commits) {
             None
+        } else if heading == DEPENDENCIES_HEADING && !self.dependency_collapse.is_empty() {
+            let titles: Vec<String> = commits.iter().map(ConvCommit::title_as_string).collect();
+            let lines = collapse::collapse(&titles, &self.dependency_collapse);
+
+            Some(format!(
+                "### {heading}\n\n{}\n",
+                lines
+                    .iter()
+                    .map(|l| format!(" - {l}\n"))
+                    .collect::<String>()
+            ))
         } else {
             Some(format!(
                 "### {heading}\n\n{}\n",
@@ -1388,5 +1411,107 @@ mod dependency_tests {
 
         let md = s.section_markdown();
         assert!(!md.contains("### Dependencies"), "{md}");
+    }
+}
+
+#[cfg(test)]
+mod collapse_tests {
+    //! The updates under `Dependencies` are listed once per crate, and no other
+    //! heading is touched.
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    const PATTERN: &str =
+        r"^\w+(?:\([^)]*\))?: update rust crate (?P<crate>\S+) to (?P<version>\S+)$";
+
+    fn section_with(patterns: &[&str]) -> Section {
+        let headings: BTreeMap<u8, String> = ["Fixed", "Dependencies"]
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (i as u8 + 1, h.to_string()))
+            .collect();
+        let mapping = BTreeMap::from([("fix".to_string(), "Fixed".to_string())]);
+        let scopes = ["deps".to_string()];
+        let patterns: Vec<String> = patterns.iter().map(|p| p.to_string()).collect();
+
+        Section::new(None, &headings, true, &mapping, false, false)
+            .with_dependency_scopes(&scopes)
+            .with_dependency_collapse(&patterns)
+    }
+
+    fn under(md: &str, heading: &str) -> String {
+        let Some(start) = md.find(&format!("### {heading}\n")) else {
+            return String::new();
+        };
+        let rest = &md[start + 4..];
+        let end = rest.find("### ").unwrap_or(rest.len());
+        rest[..end].to_string()
+    }
+
+    fn add_updates(s: &mut Section) {
+        s.add_commit(Some("fix(deps): update rust crate clap to 4.6.7"), None);
+        s.add_commit(Some("fix(deps): update rust crate uuid to 1.29.0"), None);
+        s.add_commit(Some("fix(deps): update rust crate clap to 4.6.6"), None);
+    }
+
+    #[test]
+    fn the_updates_under_dependencies_are_listed_once_per_crate() {
+        let mut s = section_with(&[PATTERN]);
+        add_updates(&mut s);
+
+        let md = s.section_markdown();
+
+        assert!(
+            under(&md, "Dependencies")
+                .contains(" - Updated dependencies: clap 4.6.7, uuid 1.29.0\n"),
+            "{md}"
+        );
+        assert!(!md.contains("4.6.6"), "{md}");
+    }
+
+    #[test]
+    fn the_summary_counts_the_commits_the_line_stands_for() {
+        let mut s = section_with(&[PATTERN]);
+        add_updates(&mut s);
+
+        assert_eq!("Summary: Dependencies[3]\n\n", s.report_status(true));
+    }
+
+    #[test]
+    fn without_patterns_every_update_is_listed() {
+        let mut s = section_with(&[]);
+        add_updates(&mut s);
+
+        let md = s.section_markdown();
+
+        assert!(under(&md, "Dependencies").contains("clap to 4.6.6"), "{md}");
+        assert!(!md.contains("Updated dependencies"), "{md}");
+    }
+
+    #[test]
+    fn entries_under_another_heading_are_not_collapsed() {
+        let mut s = section_with(&[PATTERN]);
+        s.add_commit(Some("fix: update rust crate clap to 4.6.7"), None);
+        s.add_commit(Some("fix: update rust crate uuid to 1.29.0"), None);
+
+        let md = s.section_markdown();
+
+        assert!(under(&md, "Fixed").contains("clap to 4.6.7"), "{md}");
+        assert!(under(&md, "Fixed").contains("uuid to 1.29.0"), "{md}");
+        assert!(!md.contains("Updated dependencies"), "{md}");
+    }
+
+    #[test]
+    fn a_pattern_that_is_not_a_regular_expression_is_left_out() {
+        let mut s = section_with(&["(", PATTERN]);
+        add_updates(&mut s);
+
+        let md = s.section_markdown();
+
+        assert!(
+            md.contains("Updated dependencies: clap 4.6.7, uuid 1.29.0"),
+            "{md}"
+        );
     }
 }

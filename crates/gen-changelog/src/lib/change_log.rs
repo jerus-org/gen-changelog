@@ -20,7 +20,9 @@ use tag::Tag;
 
 use crate::{
     ChangeLogConfig, Error, YankedReleases,
-    change_log_config::{DisplaySections, ReleasePattern, check_templates},
+    change_log_config::{
+        DisplaySections, ReleasePattern, check_collapse_patterns, check_templates,
+    },
     package::RustPackage,
 };
 
@@ -594,6 +596,7 @@ impl ChangeLogBuilder {
         revwalk.set_sorting(git2::Sort::TIME)?;
         let groups_mapping = self.config.groups_mapping();
         let advisories = self.advisories()?;
+        check_collapse_patterns(self.config.dependency_collapse())?;
 
         let mut current_section = Section::new(
             None,
@@ -604,7 +607,8 @@ impl ChangeLogBuilder {
             self.include_unrecognised_commits,
         )
         .with_advisories(&advisories)
-        .with_dependency_scopes(self.config.dependency_scopes());
+        .with_dependency_scopes(self.config.dependency_scopes())
+        .with_dependency_collapse(self.config.dependency_collapse());
 
         // Case where no release has been made - no version tags
         if version_tags.is_empty() {
@@ -649,7 +653,8 @@ impl ChangeLogBuilder {
                     self.include_unrecognised_commits,
                 )
                 .with_advisories(&advisories)
-                .with_dependency_scopes(self.config.dependency_scopes());
+                .with_dependency_scopes(self.config.dependency_scopes())
+                .with_dependency_collapse(self.config.dependency_collapse());
                 if tag
                     .version()
                     .is_some_and(|version| self.yanked_releases.contains(version))
@@ -1811,7 +1816,7 @@ mod end_to_end_tests {
             let rest = &release[start + 4..];
             rest[..rest.find("### ").unwrap_or(rest.len())].to_string()
         };
-        assert!(under("Dependencies").contains("rust crate clap"), "{md}");
+        assert!(under("Dependencies").contains("clap 4.6.7"), "{md}");
         assert!(
             under("Dependencies").contains("lock file maintenance"),
             "{md}"
@@ -1846,6 +1851,76 @@ mod end_to_end_tests {
         assert!(!md.contains("### Dependencies"), "{md}");
         let fixed = &md[md.find("### Fixed").expect("Fixed heading")..];
         assert!(fixed.contains("rust crate clap"), "{md}");
+    }
+
+    /// The commits are made oldest first, so the newest update of a crate is
+    /// the last of the list.
+    const COLLAPSE_HISTORY: [&str; 7] = [
+        "fix(deps): update rust crate clap to 4.6.6",
+        "fix(deps): update rust crate uuid to 1.29.0",
+        "chore(deps): lock file maintenance",
+        "fix(deps): update rust crate clap to 4.6.7",
+        "dependency: bump the toolchain",
+        "chore(deps): lock file maintenance",
+        "release: 0.1.0",
+    ];
+
+    /// The updates of a release are one line, each crate at its newest version.
+    #[test]
+    fn the_updates_of_a_release_are_listed_once_by_default() {
+        let (_td, repo) = repo_with_history(&COLLAPSE_HISTORY);
+
+        let mut config = ChangeLogConfig::default();
+        config.set_dependency_scopes(["deps"]);
+        let md = render_with_config(&repo, config);
+
+        let release = section(&md, "0.1.0");
+        assert!(
+            release.contains(
+                " - Updated dependencies: lock file maintenance, clap 4.6.7, uuid 1.29.0\n"
+            ),
+            "{md}"
+        );
+        assert!(
+            release.contains(" - dependency: bump the toolchain\n"),
+            "{md}"
+        );
+        assert!(!release.contains("4.6.6"), "{md}");
+    }
+
+    /// An empty list of patterns turns the rule off.
+    #[test]
+    fn no_patterns_list_every_update() {
+        let (_td, repo) = repo_with_history(&COLLAPSE_HISTORY);
+
+        let mut config = ChangeLogConfig::default();
+        config.set_dependency_scopes(["deps"]);
+        config
+            .set_dependency_collapse(Vec::<String>::new())
+            .unwrap();
+        let md = render_with_config(&repo, config);
+
+        assert!(!md.contains("Updated dependencies"), "{md}");
+        assert!(md.contains("clap to 4.6.6"), "{md}");
+        assert!(md.contains("clap to 4.6.7"), "{md}");
+    }
+
+    /// A configuration read with serde alone is checked when the log is built.
+    #[test]
+    fn a_pattern_that_is_not_valid_stops_the_walk() {
+        let (_td, repo) = repo_with_history(&COLLAPSE_HISTORY);
+
+        let config: ChangeLogConfig =
+            toml::from_str(r#"dependency-collapse = ["(?P<name>x)"]"#).unwrap();
+        let error = ChangeLog::builder()
+            .with_config(config)
+            .walk_repository(&repo)
+            .expect_err("an error");
+
+        assert!(
+            matches!(error, Error::InvalidCollapsePattern(..)),
+            "{error}"
+        );
     }
 
     /// A user who discards `Security` keeps the commits in their own groups.

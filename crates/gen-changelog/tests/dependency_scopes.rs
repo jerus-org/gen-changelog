@@ -74,7 +74,7 @@ fn the_scopes_of_the_file_list_the_updates_under_dependencies() {
         String::from_utf8_lossy(&out.stderr)
     );
     let deps = under(&stdout, "Dependencies");
-    assert!(deps.contains("rust crate clap"), "{stdout}");
+    assert!(deps.contains("clap 4.6.7"), "{stdout}");
     assert!(deps.contains("lock file maintenance"), "{stdout}");
     assert!(deps.contains("bump the toolchain"), "{stdout}");
     assert!(
@@ -111,7 +111,7 @@ fn a_file_written_before_the_group_existed_still_gets_it() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(
-        under(&stdout, "Dependencies").contains("rust crate clap"),
+        under(&stdout, "Dependencies").contains("clap 4.6.7"),
         "{stdout}"
     );
 }
@@ -164,7 +164,7 @@ fn a_file_that_keeps_the_dependency_type_under_security_keeps_it_there() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(
-        under(&stdout, "Dependencies").contains("rust crate clap"),
+        under(&stdout, "Dependencies").contains("clap 4.6.7"),
         "{stdout}"
     );
     assert!(
