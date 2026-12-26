@@ -155,6 +155,7 @@ impl GenerateCli {
 
         config.publish_security();
         config.publish_dependencies();
+        config.publish_lifecycle();
         config.set_display_sections(self.releases);
         config.add_commit_groups(&self.add_groups);
         config.remove_commit_groups(&self.remove_groups);
