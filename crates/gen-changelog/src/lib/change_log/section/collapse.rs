@@ -6,8 +6,18 @@
 
 use lazy_regex::regex::Regex;
 
+/// A line of the entries under `Dependencies`.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Line {
+    /// The entry at this place of the titles, to print as it is.
+    Entry(usize),
+    /// A line that combines the updates of several crates.
+    Combined(String),
+}
+
 /// The lines to print for the titles of the entries under `Dependencies`,
-/// newest first.
+/// newest first. The patterns match the titles as written, so what an entry
+/// shows of its prefix does not change what they recognise.
 ///
 /// The first title of a crate is the newest: the entries of a section are in
 /// the order of the commits, newest first, so a crate shows the version of its
@@ -17,15 +27,15 @@ use lazy_regex::regex::Regex;
 /// that match are replaced, at the place of the first, by one line that lists
 /// each crate once with its newest version, or by the newest title when only
 /// one crate is updated.
-pub(super) fn collapse(titles: &[String], patterns: &[Regex]) -> Vec<String> {
+pub(super) fn collapse(titles: &[String], patterns: &[Regex]) -> Vec<Line> {
     // the crates in the order first seen, each with its newest title
     let mut updates: Vec<Update<'_>> = Vec::new();
     // what each title became: itself, or the place of the combined line
-    let mut slots: Vec<Slot<'_>> = Vec::new();
+    let mut slots: Vec<Slot> = Vec::new();
 
-    for title in titles {
-        match update_of(title, patterns) {
-            None => slots.push(Slot::Title(title)),
+    for (index, title) in titles.iter().enumerate() {
+        match update_of(index, title, patterns) {
+            None => slots.push(Slot::Title(index)),
             Some(update) => {
                 if !updates.iter().any(|u| u.key == update.key) {
                     if updates.is_empty() {
@@ -40,30 +50,30 @@ pub(super) fn collapse(titles: &[String], patterns: &[Regex]) -> Vec<String> {
     slots
         .into_iter()
         .map(|slot| match slot {
-            Slot::Title(title) => title.clone(),
+            Slot::Title(index) => Line::Entry(index),
             Slot::Updates => match updates.as_slice() {
-                [only] => only.title.to_string(),
-                _ => format!(
+                [only] => Line::Entry(only.index),
+                _ => Line::Combined(format!(
                     "Updated dependencies: {}",
                     updates
                         .iter()
                         .map(Update::to_string)
                         .collect::<Vec<_>>()
                         .join(", ")
-                ),
+                )),
             },
         })
         .collect()
 }
 
-enum Slot<'a> {
-    Title(&'a String),
+enum Slot {
+    Title(usize),
     Updates,
 }
 
 /// One crate updated by a commit.
 struct Update<'a> {
-    title: &'a str,
+    index: usize,
     // the crate in lower case, to tell one crate from another
     key: String,
     name: &'a str,
@@ -80,7 +90,7 @@ impl std::fmt::Display for Update<'_> {
 }
 
 /// The crate and the version that the first pattern matching `title` names.
-fn update_of<'a>(title: &'a str, patterns: &[Regex]) -> Option<Update<'a>> {
+fn update_of<'a>(index: usize, title: &'a str, patterns: &[Regex]) -> Option<Update<'a>> {
     patterns.iter().find_map(|re| {
         let caps = re.captures(title)?;
         let name = caps.name("crate")?.as_str().trim();
@@ -89,7 +99,7 @@ fn update_of<'a>(title: &'a str, patterns: &[Regex]) -> Option<Update<'a>> {
         }
 
         Some(Update {
-            title,
+            index,
             key: name.to_lowercase(),
             name,
             version: caps.name("version").map(|v| v.as_str()),
@@ -99,7 +109,18 @@ fn update_of<'a>(title: &'a str, patterns: &[Regex]) -> Option<Update<'a>> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Line, Regex};
+
+    /// The text of each line, with an entry as the title it stands for.
+    fn collapse(titles: &[String], patterns: &[Regex]) -> Vec<String> {
+        super::collapse(titles, patterns)
+            .into_iter()
+            .map(|line| match line {
+                Line::Entry(index) => titles[index].clone(),
+                Line::Combined(text) => text,
+            })
+            .collect()
+    }
 
     fn patterns() -> Vec<Regex> {
         [

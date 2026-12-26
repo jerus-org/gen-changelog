@@ -608,7 +608,8 @@ impl ChangeLogBuilder {
         )
         .with_advisories(&advisories)
         .with_dependency_scopes(self.config.dependency_scopes())
-        .with_dependency_collapse(self.config.dependency_collapse());
+        .with_dependency_collapse(self.config.dependency_collapse())
+        .with_entry_prefix(self.config.entry_prefix());
 
         // Case where no release has been made - no version tags
         if version_tags.is_empty() {
@@ -654,7 +655,8 @@ impl ChangeLogBuilder {
                 )
                 .with_advisories(&advisories)
                 .with_dependency_scopes(self.config.dependency_scopes())
-                .with_dependency_collapse(self.config.dependency_collapse());
+                .with_dependency_collapse(self.config.dependency_collapse())
+                .with_entry_prefix(self.config.entry_prefix());
                 if tag
                     .version()
                     .is_some_and(|version| self.yanked_releases.contains(version))
@@ -1538,6 +1540,7 @@ mod end_to_end_tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::EntryPrefix;
 
     /// A repository with an `origin` remote and one commit per message, in
     /// order, one minute apart. A tag `vX` follows the commit whose message is
@@ -1921,6 +1924,59 @@ mod end_to_end_tests {
             matches!(error, Error::InvalidCollapsePattern(..)),
             "{error}"
         );
+    }
+
+    const PREFIX_HISTORY: [&str; 6] = [
+        "wip(cli): half done",
+        "feat(cli): add a flag",
+        "fix: an ordinary fix",
+        "fix(cli)!: drop a flag\n\nBREAKING CHANGE: it is gone",
+        "Tighten the parser",
+        "release: 0.1.0",
+    ];
+
+    /// The entries show the prefix the configuration keeps, and the entries
+    /// under `Breaking Changes` keep the full subject.
+    #[test]
+    fn the_entry_prefix_decides_what_an_entry_shows() {
+        let (_td, repo) = repo_with_history(&PREFIX_HISTORY);
+
+        for (prefix, added, fixed) in [
+            (
+                EntryPrefix::Full,
+                "feat(cli): add a flag",
+                "fix: an ordinary fix",
+            ),
+            (EntryPrefix::Scope, "cli: add a flag", "an ordinary fix"),
+            (EntryPrefix::None, "add a flag", "an ordinary fix"),
+        ] {
+            let mut config = ChangeLogConfig::default();
+            config.set_include_unrecognised_commits(true);
+            config.set_entry_prefix(prefix);
+            let md = render_with_config(&repo, config);
+
+            let release = section(&md, "0.1.0");
+            assert!(
+                release.contains(&format!(" - {added}\n")),
+                "{prefix:?}: {md}"
+            );
+            assert!(
+                release.contains(&format!(" - {fixed}\n")),
+                "{prefix:?}: {md}"
+            );
+            assert!(
+                release.contains(" - fix(cli)!: drop a flag\n"),
+                "{prefix:?}: {md}"
+            );
+            assert!(
+                release.contains(" - Tighten the parser\n"),
+                "{prefix:?}: {md}"
+            );
+            assert!(
+                release.contains(" - wip(cli): half done\n"),
+                "{prefix:?}: {md}"
+            );
+        }
     }
 
     /// A user who discards `Security` keeps the commits in their own groups.
