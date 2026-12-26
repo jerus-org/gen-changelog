@@ -52,6 +52,11 @@ const DEFAULT_ADVISORY_TEMPLATES: [&str; 3] = [
     r"(?i)\bGHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}\b",
 ];
 
+/// The commit scopes that mark a dependency update, used when the configuration
+/// has none of its own: `deps` is what Renovate and Dependabot write, and
+/// `deps-dev` is Dependabot's for a development dependency.
+const DEFAULT_DEPENDENCY_SCOPES: [&str; 2] = ["deps", "deps-dev"];
+
 /// The patterns that recognise a dependency update, used when the configuration
 /// has none of its own: Renovate (`update rust crate clap to 4.6.7`), Dependabot
 /// (`bump clap from 4.6.6 to 4.6.7`) and a lock file refresh, which has no
@@ -359,8 +364,9 @@ pub struct ChangeLogConfig {
     /// any case.
     ///
     /// A commit whose scope is in the list is listed under `Dependencies` when
-    /// that group is published, whatever its type. The list is empty by
-    /// default, so no scope chooses a group.
+    /// that group is published, whatever its type. The list is `deps` and
+    /// `deps-dev` by default, and replaces the default one, so an empty list
+    /// chooses no group.
     dependency_scopes: Vec<String>,
 
     /// Regular expressions that recognise a dependency update in the subject of
@@ -468,7 +474,10 @@ impl Default for ChangeLogConfig {
                 .iter()
                 .map(ToString::to_string)
                 .collect(),
-            dependency_scopes: Vec::new(),
+            dependency_scopes: DEFAULT_DEPENDENCY_SCOPES
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
             dependency_collapse: DEFAULT_DEPENDENCY_COLLAPSE
                 .iter()
                 .map(ToString::to_string)
@@ -817,7 +826,10 @@ impl ChangeLogConfig {
     /// A configuration file written before the group existed has none. It gets
     /// the default one, holding the `dependency` type unless the file maps that
     /// type to another group, when `dependency-scopes` asks for the group or
-    /// the type is free for it. A configuration with no scopes whose
+    /// the type is free for it. The scopes ask for it by default, so a file
+    /// without the key gets the group, with no types when the file maps
+    /// `dependency` elsewhere, and the commits with those scopes are listed
+    /// there. Only a configuration with `dependency-scopes = []` whose
     /// `dependency` type is mapped elsewhere gets nothing, so its output does
     /// not change. The group is found by its name.
     ///
@@ -1087,9 +1099,9 @@ impl ChangeLogConfig {
         &self.dependency_scopes
     }
 
-    /// Replaces the commit scopes that mark a dependency update, such as
-    /// `deps`. A commit with one of these scopes is listed under
-    /// `Dependencies`, whatever its type.
+    /// Replaces the commit scopes that mark a dependency update, `deps` and
+    /// `deps-dev` by default. A commit with one of these scopes is listed under
+    /// `Dependencies`, whatever its type. An empty list chooses no group.
     pub fn set_dependency_scopes<I, S>(&mut self, scopes: I) -> &mut Self
     where
         I: IntoIterator<Item = S>,
@@ -2110,8 +2122,11 @@ cc-types = ["feat"]
     }
 
     #[test]
-    fn no_scope_chooses_a_group_by_default() {
-        assert!(ChangeLogConfig::default().dependency_scopes().is_empty());
+    fn the_default_scopes_are_deps_and_deps_dev() {
+        assert_eq!(
+            ChangeLogConfig::default().dependency_scopes(),
+            ["deps", "deps-dev"]
+        );
     }
 
     #[test]
@@ -2127,8 +2142,17 @@ cc-types = ["feat"]
     }
 
     #[test]
-    fn a_file_without_scopes_has_none() {
+    fn a_file_without_the_key_has_the_default_scopes() {
         let (_dir, file) = create_temp_config_file("include-merge-commits = false\n");
+
+        let config = ChangeLogConfig::from_file(&file).unwrap();
+
+        assert_eq!(config.dependency_scopes(), ["deps", "deps-dev"]);
+    }
+
+    #[test]
+    fn an_empty_list_of_scopes_in_a_file_turns_the_rule_off() {
+        let (_dir, file) = create_temp_config_file("dependency-scopes = []\n");
 
         let config = ChangeLogConfig::from_file(&file).unwrap();
 
@@ -2185,6 +2209,7 @@ cc-types = ["feat"]
     #[test]
     fn publish_dependencies_adds_no_empty_group_when_no_scope_is_set() {
         let mut config = without_dependencies();
+        config.set_dependency_scopes(Vec::<String>::new());
         config.add_group(Group::new_with_name_types_and_publish_flag(
             "Security",
             &["security", "dependency"],

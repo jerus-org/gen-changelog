@@ -1699,7 +1699,9 @@ mod end_to_end_tests {
             "release: 0.1.0",
         ]);
 
-        let md = render(&repo, false);
+        let mut config = ChangeLogConfig::default();
+        config.set_dependency_scopes(Vec::<String>::new());
+        let md = render_with_config(&repo, config);
         let release = section(&md, "0.1.0");
 
         assert!(!release.contains("### Security"), "{release}");
@@ -1731,6 +1733,15 @@ mod end_to_end_tests {
             .expect("walk")
             .build()
             .to_string()
+    }
+
+    /// The text under `heading`, up to the next heading.
+    fn under(md: &str, heading: &str) -> String {
+        let start = md
+            .find(&format!("### {heading}\n"))
+            .unwrap_or_else(|| panic!("no `{heading}` heading in:\n{md}"));
+        let rest = &md[start + "### ".len()..];
+        rest[..rest.find("### ").unwrap_or(rest.len())].to_string()
     }
 
     const ADVISORY_HISTORY: [&str; 5] = [
@@ -1769,7 +1780,7 @@ mod end_to_end_tests {
         let mut config = ChangeLogConfig::default();
         config.set_advisory_templates([r"\bCVE-\d{4}-\d+"]).unwrap();
         let only_cve = render_with_config(&repo, config);
-        let security = &only_cve[only_cve.find("### Security").expect("Security heading")..];
+        let security = under(&only_cve, "Security");
         assert!(security.contains("update anyhow"), "{only_cve}");
         assert!(!security.contains("crossbeam-epoch"), "{only_cve}");
     }
@@ -1812,30 +1823,55 @@ mod end_to_end_tests {
         let md = render_with_config(&repo, config);
 
         let release = section(&md, "0.1.0");
-        let under = |heading: &str| {
-            let start = release
-                .find(&format!("### {heading}"))
-                .unwrap_or_else(|| panic!("no `{heading}` heading in:\n{md}"));
-            let rest = &release[start + 4..];
-            rest[..rest.find("### ").unwrap_or(rest.len())].to_string()
-        };
-        assert!(under("Dependencies").contains("clap 4.6.7"), "{md}");
         assert!(
-            under("Dependencies").contains("lock file maintenance"),
+            under(release, "Dependencies").contains("clap 4.6.7"),
             "{md}"
         );
-        assert!(!under("Dependencies").contains("crossbeam-epoch"), "{md}");
-        assert!(under("Security").contains("crossbeam-epoch"), "{md}");
-        assert!(!under("Fixed").contains("rust crate clap"), "{md}");
-        assert!(under("Fixed").contains("an ordinary fix"), "{md}");
+        assert!(
+            under(release, "Dependencies").contains("lock file maintenance"),
+            "{md}"
+        );
+        assert!(
+            !under(release, "Dependencies").contains("crossbeam-epoch"),
+            "{md}"
+        );
+        assert!(
+            under(release, "Security").contains("crossbeam-epoch"),
+            "{md}"
+        );
+        assert!(!under(release, "Fixed").contains("rust crate clap"), "{md}");
+        assert!(under(release, "Fixed").contains("an ordinary fix"), "{md}");
     }
 
-    /// No scope chooses a group unless the configuration says so.
+    /// The scopes `deps` and `deps-dev` mark a dependency update by default.
+    #[test]
+    fn by_default_the_deps_and_deps_dev_updates_are_listed_under_dependencies() {
+        let (_td, repo) = repo_with_history(&[
+            "fix(deps): update rust crate clap to 4.6.7",
+            "build(deps-dev): bump vitest from 1.0.0 to 1.0.1",
+            "fix(parser): handle a case",
+            "release: 0.1.0",
+        ]);
+
+        let md = render_with_config(&repo, ChangeLogConfig::default());
+
+        let release = section(&md, "0.1.0");
+        let dependencies = under(release, "Dependencies");
+        assert!(dependencies.contains("clap 4.6.7"), "{md}");
+        assert!(dependencies.contains("vitest 1.0.1"), "{md}");
+        let fixed = under(release, "Fixed");
+        assert!(fixed.contains("handle a case"), "{md}");
+        assert!(!fixed.contains("clap"), "{md}");
+    }
+
+    /// An empty list of scopes chooses no group.
     #[test]
     fn without_scopes_the_updates_stay_where_their_type_puts_them() {
         let (_td, repo) = repo_with_history(&DEPENDENCY_HISTORY);
 
-        let md = render(&repo, false);
+        let mut config = ChangeLogConfig::default();
+        config.set_dependency_scopes(Vec::<String>::new());
+        let md = render_with_config(&repo, config);
 
         assert!(!md.contains("### Dependencies"), "{md}");
         let fixed = &md[md.find("### Fixed").expect("Fixed heading")..];

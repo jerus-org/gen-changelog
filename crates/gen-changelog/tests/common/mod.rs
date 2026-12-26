@@ -99,3 +99,25 @@ pub fn config_file(dir: &TempDir, edit: impl Fn(&str) -> String) -> String {
 
     path.to_str().unwrap().to_string()
 }
+
+/// The text with the list of `key` replaced by `list`, a TOML array, whether
+/// the file writes the list on one line or on several.
+pub fn with_list(text: &str, key: &str, list: &str) -> String {
+    let start = text
+        .find(&format!("{key} = ["))
+        .unwrap_or_else(|| panic!("the file has no `{key}`:\n{text}"));
+    let open = start + key.len() + 3;
+    let line_end = text[open..].find('\n').map_or(text.len(), |n| open + n);
+    let end = match text[open..line_end].find(']') {
+        // the list is on one line
+        Some(close) => open + close + 1,
+        None => open + text[open..].find("\n]").expect("end of the list") + 2,
+    };
+
+    format!("{}{key} = {list}{}", &text[..start], &text[end..])
+}
+
+/// The text with `dependency-scopes` set to `deps` alone.
+pub fn with_scopes(text: &str) -> String {
+    with_list(text, "dependency-scopes", r#"["deps"]"#)
+}
