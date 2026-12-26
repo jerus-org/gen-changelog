@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - BREAKING: list dependency updates under Dependencies(pr [#420])
 - BREAKING: list dependency updates once per crate(pr [#422])
 - choose how much of the prefix an entry shows(pr [#423])
+- BREAKING: make deps and deps-dev the default scopes(pr [#424])
 
 ### Fixed
 
@@ -920,6 +921,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#420]: https://github.com/jerus-org/gen-changelog/pull/420
 [#422]: https://github.com/jerus-org/gen-changelog/pull/422
 [#423]: https://github.com/jerus-org/gen-changelog/pull/423
+[#424]: https://github.com/jerus-org/gen-changelog/pull/424
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/jerus-org/gen-changelog/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...v0.1.15
