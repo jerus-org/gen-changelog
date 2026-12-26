@@ -2,7 +2,7 @@
 //! unless the configuration file turns the rule off.
 
 mod common;
-use common::{config_file, generate, repo_with_messages};
+use common::{config_file, generate, repo_with_messages, with_list, with_scopes};
 
 const HISTORY: [&str; 6] = [
     "fix(deps): update rust crate clap to 4.6.6",
@@ -13,24 +13,8 @@ const HISTORY: [&str; 6] = [
     "chore(deps): lock file maintenance",
 ];
 
-/// The text of `edit`, with the list of `dependency-collapse` replaced by `list`.
 fn with_collapse(text: &str, list: &str) -> String {
-    let start = text
-        .find("dependency-collapse = [")
-        .expect("the file has the key");
-    let end = start + text[start..].find("\n]\n").expect("end of the list") + 3;
-
-    format!(
-        "{}dependency-collapse = {list}\n{}",
-        &text[..start],
-        &text[end..]
-    )
-}
-
-fn with_scopes(text: &str) -> String {
-    let edited = text.replace("dependency-scopes = []", r#"dependency-scopes = ["deps"]"#);
-    assert_ne!(text, edited, "the default file has no dependency-scopes");
-    edited
+    with_list(text, "dependency-collapse", list)
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! says, and the entries under Breaking Changes always keep the full subject.
 
 mod common;
-use common::{config_file, generate, repo_with_messages};
+use common::{config_file, generate, repo_with_messages, with_scopes};
 
 const HISTORY: [&str; 6] = [
     "feat(cli): add a flag",
@@ -91,11 +91,7 @@ fn the_file_sets_the_prefix_and_the_flag_overrides_it() {
 #[test]
 fn the_combined_dependency_line_has_no_prefix_and_the_updates_are_still_recognised() {
     let dir = repo_with_messages(&HISTORY);
-    let path = config_file(&dir, |text| {
-        let scoped = text.replace("dependency-scopes = []", r#"dependency-scopes = ["deps"]"#);
-        assert_ne!(text, scoped);
-        with_prefix(&scoped, "none")
-    });
+    let path = config_file(&dir, |text| with_prefix(&with_scopes(text), "none"));
 
     let out = generate(&dir, &["--config-file", &path]);
     let stdout = String::from_utf8_lossy(&out.stdout);

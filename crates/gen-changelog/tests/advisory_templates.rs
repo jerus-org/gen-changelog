@@ -6,7 +6,7 @@ use std::fs;
 use tempfile::TempDir;
 
 mod common;
-use common::{config_file, generate};
+use common::{config_file, generate, with_list};
 
 const HISTORY: [&str; 4] = [
     "feat: add a thing",
@@ -89,13 +89,19 @@ fn a_template_added_to_the_file_extends_the_defaults() {
     );
 }
 
+/// The list of the file, with the dependency scopes off, so that the commit's
+/// own type decides its group.
+fn without_templates(text: &str) -> String {
+    let start = text.find("advisory-templates").unwrap();
+    let end = start + text[start..].find("\n]").unwrap() + 2;
+    format!("{}advisory-templates = []{}", &text[..start], &text[end..])
+}
+
 #[test]
 fn an_empty_list_turns_the_rule_off() {
     let dir = repo();
     let path = config_file(&dir, |text| {
-        let start = text.find("advisory-templates").unwrap();
-        let end = start + text[start..].find("\n]").unwrap() + 2;
-        format!("{}advisory-templates = []{}", &text[..start], &text[end..])
+        with_list(&without_templates(text), "dependency-scopes", "[]")
     });
 
     let out = generate(&dir, &["--config-file", &path]);
@@ -105,6 +111,22 @@ fn an_empty_list_turns_the_rule_off() {
     assert!(!stdout.contains("### Security"), "{stdout}");
     assert!(
         under(&stdout, "Fixed").contains("crossbeam-epoch"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn with_the_rule_off_the_dependency_scope_decides_the_group() {
+    let dir = repo();
+    let path = config_file(&dir, without_templates);
+
+    let out = generate(&dir, &["--config-file", &path]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+
+    assert!(out.status.success());
+    assert!(!stdout.contains("### Security"), "{stdout}");
+    assert!(
+        under(&stdout, "Dependencies").contains("crossbeam-epoch"),
         "{stdout}"
     );
 }
@@ -132,13 +154,32 @@ fn a_template_that_is_not_a_regular_expression_stops_the_run() {
 
 #[test]
 fn removing_the_security_group_keeps_the_commit_in_its_own_group() {
-    let out = generate(&repo(), &["--remove-groups", "security"]);
+    let dir = repo();
+    let path = config_file(&dir, |text| with_list(text, "dependency-scopes", "[]"));
+
+    let out = generate(
+        &dir,
+        &["--config-file", &path, "--remove-groups", "security"],
+    );
     let stdout = String::from_utf8_lossy(&out.stdout);
 
     assert!(out.status.success());
     assert!(!stdout.contains("### Security"), "{stdout}");
     assert!(
         under(&stdout, "Fixed").contains("crossbeam-epoch"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn removing_the_security_group_leaves_the_commit_with_its_dependency_scope() {
+    let out = generate(&repo(), &["--remove-groups", "security"]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+
+    assert!(out.status.success());
+    assert!(!stdout.contains("### Security"), "{stdout}");
+    assert!(
+        under(&stdout, "Dependencies").contains("crossbeam-epoch"),
         "{stdout}"
     );
 }
