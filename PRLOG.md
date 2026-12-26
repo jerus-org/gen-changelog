@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - BREAKING: list advisory commits under Security(pr [#409])
 - show the reason of a Security footer(pr [#414])
+- BREAKING: list dependency updates under Dependencies(pr [#420])
 
 ### Fixed
 
@@ -914,6 +915,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#409]: https://github.com/jerus-org/gen-changelog/pull/409
 [#414]: https://github.com/jerus-org/gen-changelog/pull/414
 [#419]: https://github.com/jerus-org/gen-changelog/pull/419
+[#420]: https://github.com/jerus-org/gen-changelog/pull/420
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/jerus-org/gen-changelog/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/jerus-org/gen-changelog/compare/v0.1.14...v0.1.15
