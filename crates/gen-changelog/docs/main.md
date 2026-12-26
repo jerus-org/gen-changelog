@@ -142,7 +142,8 @@ gen-changelog recognizes the types named by the Conventional Commits specificati
 - **feat**: New features (`Added`)
 - **fix**: Bug fixes (`Fixed`)
 - **refactor**: Code refactoring (`Changed`)
-- **security**, **dependency**: Security fixes and dependency updates (`Security`)
+- **security**: Security fixes (`Security`)
+- **dependency**: Dependency updates (`Dependencies`, published by default)
 - **perf**: Performance improvements (`Performance`, published by default)
 - **style**: Code style changes (`Style`)
 - **revert**: Reverted changes (`Reverted`)
@@ -154,13 +155,17 @@ gen-changelog recognizes the types named by the Conventional Commits specificati
 - **deprecated**, **removed**: Deprecations and removals (`Deprecated`, `Removed`)
 - **misc**: Anything else (`Miscellaneous`)
 
-Types are case-insensitive. Only `Added`, `Fixed`, `Changed`, `Performance` and `Security` are published by default; publish another group to list its commits (`--add-groups` takes the group name, for example `--add-groups reverted`, not the commit type), or add a group of your own for a type that is not listed here. Commits whose type no group lists are left out unless `include-unrecognised-commits` is set. The groups of the `[groups]` table decide where a type goes, `chore` included: add `chore` to the `cc-types` of a published group, and take it out of `Chore`, to list chores there. A `chore` that no group has goes to `Chore`. A type that two groups list goes to the group whose name sorts last, and the run warns about it, so keep each type in one group.
+Types are case-insensitive. Only `Added`, `Fixed`, `Changed`, `Performance`, `Security` and `Dependencies` are published by default; publish another group to list its commits (`--add-groups` takes the group name, for example `--add-groups reverted`, not the commit type), or add a group of your own for a type that is not listed here. Commits whose type no group lists are left out unless `include-unrecognised-commits` is set. The groups of the `[groups]` table decide where a type goes, `chore` included: add `chore` to the `cc-types` of a published group, and take it out of `Chore`, to list chores there. A `chore` that no group has goes to `Chore`. A type that two groups list goes to the group whose name sorts last, and the run warns about it, so keep each type in one group.
 
 Every release has its section, and its link. A release with nothing to list, because its commits are all left out (their groups are not published or their types are not recognised) or because it has no commits, or none that relate to the package, has the line `No notable changes.` An unreleased section with nothing to list has neither a heading nor a link.
 
-`Security` is published without any entry in the configuration: a configuration with no `Security` group gets the default one, for the `security` and `dependency` types it does not already map elsewhere. Use `--remove-groups security` to leave it out.
+`Security` is published without any entry in the configuration: a configuration with no `Security` group gets the default one, for the `security` type if it does not already map it elsewhere. Use `--remove-groups security` to leave it out.
 
-A commit that names an advisory, in its subject or its body, is listed under `Security` whatever its type, as the commits that fix an advisory and the commits that accept one are what a reader of that section looks for: `fix(deps): bump crossbeam-epoch (RUSTSEC-2026-0204)` and `chore: update anyhow to fix CVE-2026-12345` are fixes, `chore(deny): accept RUSTSEC-2026-0001, dev-dependency only` is an accepted risk, and a commit that is not a Conventional Commit is listed the same way. An entry shows the subject of the commit, and under `Security` it also shows the reason of a `Security:` footer, in the way a breaking change shows its description. Write the reason for accepting an advisory there, or in the subject:
+`Dependencies` is published the same way, for the `dependency` type. A configuration file written before the group existed keeps its `dependency` type where the file puts it, and gets the group when it sets `dependency-scopes`. Use `--remove-groups dependencies` to leave it out.
+
+The `dependency-scopes` of the configuration file name the commit scopes that mark a dependency update, matched in any case: with `dependency-scopes = ["deps"]`, `fix(deps): update rust crate clap to 4.6.7` and `chore(deps): lock file maintenance` are listed under `Dependencies` whatever their type. The list is empty by default, so no scope chooses a group unless you say so. A commit is placed by the first rule that applies: a breaking commit stays under Breaking Changes; a commit that names an advisory, or has a `Security:` footer, goes under `Security`; any other commit with a dependency scope goes under `Dependencies`; then the type of the commit decides. Scope names are trimmed, and a blank one is ignored. When `Dependencies` is not published (`--remove-groups dependencies`) the commit stays in its own group.
+
+A commit that names an advisory, in its subject or its body, or that has a `Security:` footer, is listed under `Security` whatever its type, as the commits that fix an advisory and the commits that accept one are what a reader of that section looks for: `fix(deps): bump crossbeam-epoch (RUSTSEC-2026-0204)` and `chore: update anyhow to fix CVE-2026-12345` are fixes, `chore(deny): accept RUSTSEC-2026-0001, dev-dependency only` is an accepted risk, and a commit that is not a Conventional Commit is listed the same way. An entry shows the subject of the commit, and under `Security` it also shows the reason of a `Security:` footer, in the way a breaking change shows its description. Write the reason for accepting an advisory there, or in the subject:
 
 ```text
 chore(deny): accept RUSTSEC-2026-0001
@@ -168,7 +173,7 @@ chore(deny): accept RUSTSEC-2026-0001
 Security: dev dependency only, not reachable from the tool
 ```
 
-The token is matched in any case, as git trailers are. The reason runs from the footer's line to the next blank line or footer, a `BREAKING CHANGE:` footer included, and only the first `Security:` footer is shown. It is shown only for a commit listed under `Security`, so it is not shown for a breaking commit, which is listed under Breaking Changes with its breaking description; the rest of the body is not printed. A commit that does not say why is still listed, and the reader cannot tell why it was accepted.
+The token is matched in any case, as git trailers are. The reason runs from the footer's line to the next blank line or footer, a `BREAKING CHANGE:` footer included, and only the first `Security:` footer is shown. It is shown only for a commit listed under `Security`, so it is not shown for a breaking commit, which is listed under Breaking Changes with its breaking description; the rest of the body is not printed. A `Security:` footer is enough on its own: the author says the commit belongs under `Security`, with or without a reason and with or without an advisory id. A commit that does not say why is still listed, and the reader cannot tell why it was accepted.
 
 The `advisory-templates` of the configuration file are the regular expressions that recognise an id. The defaults match `RUSTSEC-YYYY-NNNN`, `CVE-YYYY-NNNN` (four digits or more) and `GHSA-xxxx-xxxx-xxxx`, each as a whole word and in any case:
 

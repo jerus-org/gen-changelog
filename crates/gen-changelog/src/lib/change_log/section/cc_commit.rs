@@ -149,6 +149,21 @@ impl ConvCommit {
         (!description.is_empty()).then_some(description)
     }
 
+    /// The scope of the commit, if it has one.
+    pub(crate) fn scope(&self) -> Option<&str> {
+        self.scope.as_deref()
+    }
+
+    /// Whether the body has a `Security:` footer, with or without a reason.
+    pub(crate) fn has_security_footer(&self) -> bool {
+        const TOKEN: &str = "Security:";
+
+        self.body.lines().any(|l| {
+            l.get(..TOKEN.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(TOKEN))
+        })
+    }
+
     pub(crate) fn kind(&self) -> Option<String> {
         self.kind.clone()
     }
@@ -364,6 +379,22 @@ mod tests {
     fn test_security_description(#[case] body: Option<&str>, #[case] expected: Option<&str>) {
         let c = ConvCommit::new(Some("chore(deny): accept RUSTSEC-2026-0001"), body);
         assert_eq!(expected.map(String::from), c.security_description());
+    }
+
+    #[rstest]
+    #[case(None, false)]
+    #[case(Some("Body only"), false)]
+    #[case(Some("Security: dev dependency only"), true)]
+    #[case(Some("security: any case"), true)]
+    #[case(Some("SECURITY: any case"), true)]
+    #[case(Some("Security:"), true)]
+    #[case(Some("Intro\n\nSecurity:\n\nRefs: #1"), true)]
+    #[case(Some("Mentions Security: mid-line"), false)]
+    #[case(Some("Securityx: not the token"), false)]
+    #[case(Some("BREAKING CHANGE: gone"), false)]
+    fn test_has_security_footer(#[case] body: Option<&str>, #[case] expected: bool) {
+        let c = ConvCommit::new(Some("fix: x"), body);
+        assert_eq!(expected, c.has_security_footer());
     }
 
     #[rstest]

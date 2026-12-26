@@ -603,7 +603,8 @@ impl ChangeLogBuilder {
             self.include_merge_commits,
             self.include_unrecognised_commits,
         )
-        .with_advisories(&advisories);
+        .with_advisories(&advisories)
+        .with_dependency_scopes(self.config.dependency_scopes());
 
         // Case where no release has been made - no version tags
         if version_tags.is_empty() {
@@ -647,7 +648,8 @@ impl ChangeLogBuilder {
                     self.include_merge_commits,
                     self.include_unrecognised_commits,
                 )
-                .with_advisories(&advisories);
+                .with_advisories(&advisories)
+                .with_dependency_scopes(self.config.dependency_scopes());
                 if tag
                     .version()
                     .is_some_and(|version| self.yanked_releases.contains(version))
@@ -1780,6 +1782,70 @@ mod end_to_end_tests {
             "{:?}",
             result.map(|_| ())
         );
+    }
+
+    const DEPENDENCY_HISTORY: [&str; 6] = [
+        "feat: add a thing",
+        "fix(deps): update rust crate clap to 4.6.7",
+        "chore(deps): lock file maintenance",
+        "fix(deps): bump crossbeam-epoch (RUSTSEC-2026-0204)",
+        "fix: an ordinary fix",
+        "release: 0.1.0",
+    ];
+
+    /// Dependency updates have a group of their own once the configuration
+    /// names the scopes that mark them.
+    #[test]
+    fn dependency_scopes_list_the_updates_under_dependencies() {
+        let (_td, repo) = repo_with_history(&DEPENDENCY_HISTORY);
+
+        let mut config = ChangeLogConfig::default();
+        config.set_dependency_scopes(["deps"]);
+        let md = render_with_config(&repo, config);
+
+        let release = section(&md, "0.1.0");
+        let under = |heading: &str| {
+            let start = release
+                .find(&format!("### {heading}"))
+                .unwrap_or_else(|| panic!("no `{heading}` heading in:\n{md}"));
+            let rest = &release[start + 4..];
+            rest[..rest.find("### ").unwrap_or(rest.len())].to_string()
+        };
+        assert!(under("Dependencies").contains("rust crate clap"), "{md}");
+        assert!(
+            under("Dependencies").contains("lock file maintenance"),
+            "{md}"
+        );
+        assert!(!under("Dependencies").contains("crossbeam-epoch"), "{md}");
+        assert!(under("Security").contains("crossbeam-epoch"), "{md}");
+        assert!(!under("Fixed").contains("rust crate clap"), "{md}");
+        assert!(under("Fixed").contains("an ordinary fix"), "{md}");
+    }
+
+    /// No scope chooses a group unless the configuration says so.
+    #[test]
+    fn without_scopes_the_updates_stay_where_their_type_puts_them() {
+        let (_td, repo) = repo_with_history(&DEPENDENCY_HISTORY);
+
+        let md = render(&repo, false);
+
+        assert!(!md.contains("### Dependencies"), "{md}");
+        let fixed = &md[md.find("### Fixed").expect("Fixed heading")..];
+        assert!(fixed.contains("rust crate clap"), "{md}");
+    }
+
+    #[test]
+    fn discarding_dependencies_keeps_the_updates_in_their_own_groups() {
+        let (_td, repo) = repo_with_history(&DEPENDENCY_HISTORY);
+
+        let mut config = ChangeLogConfig::default();
+        config.set_dependency_scopes(["deps"]);
+        config.remove_commit_groups(&["dependencies".to_string()]);
+        let md = render_with_config(&repo, config);
+
+        assert!(!md.contains("### Dependencies"), "{md}");
+        let fixed = &md[md.find("### Fixed").expect("Fixed heading")..];
+        assert!(fixed.contains("rust crate clap"), "{md}");
     }
 
     /// A user who discards `Security` keeps the commits in their own groups.

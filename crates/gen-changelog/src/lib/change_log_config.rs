@@ -25,11 +25,12 @@ use crate::Error;
 
 /// Default groups configuration with their conventional commit types and
 /// publish flags
-const DEFAULT_GROUPS: [(&str, &[&str; 2], bool); 15] = [
+const DEFAULT_GROUPS: [(&str, &[&str; 2], bool); 16] = [
     ("Added", &["feat", "feat"], true),
     ("Fixed", &["fix", "fix"], true),
     ("Changed", &["refactor", "refactor"], true),
-    ("Security", &["security", "dependency"], false),
+    ("Security", &["security", "security"], false),
+    ("Dependencies", &["dependency", "dependency"], true),
     ("Build", &["build", "build"], false),
     ("Documentation", &["doc", "docs"], false),
     ("Chore", &["chore", "chore"], false),
@@ -52,7 +53,10 @@ const DEFAULT_ADVISORY_TEMPLATES: [&str; 3] = [
 ];
 
 /// The conventional commit types of the default `Security` group.
-const SECURITY_TYPES: [&str; 2] = ["security", "dependency"];
+const SECURITY_TYPES: [&str; 1] = ["security"];
+
+/// The conventional commit types of the default `Dependencies` group.
+const DEPENDENCY_TYPES: [&str; 1] = ["dependency"];
 
 /// Default configuration file name
 const DEFAULT_CONFIG_FILE: &str = "gen-changelog.toml";
@@ -304,6 +308,14 @@ pub struct ChangeLogConfig {
     /// empty list turns the rule off.
     advisory_templates: Vec<String>,
 
+    /// Commit scopes that mark a dependency update, such as `deps`, matched in
+    /// any case.
+    ///
+    /// A commit whose scope is in the list is listed under `Dependencies` when
+    /// that group is published, whatever its type. The list is empty by
+    /// default, so no scope chooses a group.
+    dependency_scopes: Vec<String>,
+
     /// Pattern used to identify Git tags as release tags.
     ///
     /// This field is not serialized to/from configuration files and uses
@@ -327,9 +339,9 @@ impl Default for ChangeLogConfig {
     /// groups.
     ///
     /// The default configuration includes:
-    /// - 15 predefined groups for common conventional commit types
-    /// - Only "Added", "Fixed", "Changed", "Performance", and "Security" groups
-    ///   are published by default
+    /// - 16 predefined groups for common conventional commit types
+    /// - Only "Added", "Fixed", "Changed", "Performance", "Security" and
+    ///   "Dependencies" groups are published by default
     /// - Display all sections
     /// - Use "v" prefix for release tag identification
     fn default() -> Self {
@@ -362,6 +374,7 @@ impl Default for ChangeLogConfig {
         headings.add_heading("Changed");
         headings.add_heading("Performance");
         headings.add_heading("Security");
+        headings.add_heading("Dependencies");
 
         log::trace!("default headings to publish {headings:?}");
 
@@ -377,6 +390,7 @@ impl Default for ChangeLogConfig {
                 .iter()
                 .map(ToString::to_string)
                 .collect(),
+            dependency_scopes: Vec::new(),
             release_pattern,
         }
     }
@@ -711,6 +725,55 @@ impl ChangeLogConfig {
         ))
     }
 
+    /// Publishes the `Dependencies` group, which is published by default.
+    ///
+    /// A configuration file written before the group existed has none. It gets
+    /// the default one, holding the `dependency` type unless the file maps that
+    /// type to another group, when `dependency-scopes` asks for the group or
+    /// the type is free for it. A configuration with no scopes whose
+    /// `dependency` type is mapped elsewhere gets nothing, so its output does
+    /// not change. The group is found by its name.
+    ///
+    /// The command line calls this for every run, before it applies
+    /// `--remove-groups`, so the user can still discard the group.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use gen_changelog::ChangeLogConfig;
+    ///
+    /// let mut config = ChangeLogConfig::default();
+    /// config.publish_dependencies();
+    /// assert!(config.has_group("Dependencies"));
+    /// ```
+    pub fn publish_dependencies(&mut self) -> &mut Self {
+        if let Some(group) = self
+            .groups
+            .values_mut()
+            .find(|g| g.name() == "Dependencies")
+        {
+            group.set_publish();
+            self.headings.add_heading("Dependencies");
+            return self;
+        }
+
+        let mapped = self.groups_mapping();
+        let types: Vec<&str> = DEPENDENCY_TYPES
+            .iter()
+            .copied()
+            .filter(|t| !mapped.contains_key(*t))
+            .collect();
+        if types.is_empty() && self.dependency_scopes.is_empty() {
+            return self;
+        }
+
+        self.add_group(Group::new_with_name_types_and_publish_flag(
+            "Dependencies",
+            &types,
+            true,
+        ))
+    }
+
     /// Removes multiple groups from the published groups list.
     ///
     /// Each group name is converted to title case before processing.
@@ -891,6 +954,24 @@ impl ChangeLogConfig {
             "Include unrecognised commits: `{}`",
             self.include_unrecognised_commits
         );
+        self
+    }
+
+    /// The commit scopes that mark a dependency update.
+    pub fn dependency_scopes(&self) -> &[String] {
+        &self.dependency_scopes
+    }
+
+    /// Replaces the commit scopes that mark a dependency update, such as
+    /// `deps`. A commit with one of these scopes is listed under
+    /// `Dependencies`, whatever its type.
+    pub fn set_dependency_scopes<I, S>(&mut self, scopes: I) -> &mut Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.dependency_scopes = scopes.into_iter().map(Into::into).collect();
+
         self
     }
 
@@ -1790,7 +1871,7 @@ cc-types = ["feat"]
         assert!(config.headings.values().any(|h| h == "Security"));
         let mapping = config.groups_mapping();
         assert_eq!(mapping.get("security"), Some(&"Security".to_string()));
-        assert_eq!(mapping.get("dependency"), Some(&"Security".to_string()));
+        assert_eq!(mapping.get("dependency"), Some(&"Dependencies".to_string()));
     }
 
     /// A type in two groups goes to the group whose name sorts last, whatever
@@ -1883,5 +1964,127 @@ cc-types = ["feat"]
 
         assert!(config.groups["security"].publish());
         assert!(config.headings.values().any(|h| h == "Security"));
+    }
+
+    fn without_dependencies() -> ChangeLogConfig {
+        let mut config = ChangeLogConfig::default();
+        config.groups.retain(|_, g| g.name() != "Dependencies");
+        config.headings.remove_heading("Dependencies");
+        config
+    }
+
+    #[test]
+    fn the_dependency_type_is_in_the_dependencies_group_not_security() {
+        let config = ChangeLogConfig::default();
+        let mapping = config.groups_mapping();
+
+        assert_eq!(mapping.get("dependency"), Some(&"Dependencies".to_string()));
+        assert_eq!(mapping.get("security"), Some(&"Security".to_string()));
+        assert!(config.has_group("Dependencies"));
+        assert!(config.headings.contains("Dependencies"));
+    }
+
+    #[test]
+    fn no_scope_chooses_a_group_by_default() {
+        assert!(ChangeLogConfig::default().dependency_scopes().is_empty());
+    }
+
+    #[test]
+    fn the_scopes_are_set_and_survive_a_round_trip_through_a_file() {
+        let mut config = ChangeLogConfig::default();
+        config.set_dependency_scopes(["deps", "deps-dev"]);
+        assert_eq!(config.dependency_scopes(), ["deps", "deps-dev"]);
+
+        let (_dir, file) = create_temp_config_file(&toml::to_string(&config).unwrap());
+        let back = ChangeLogConfig::from_file(&file).unwrap();
+
+        assert_eq!(back.dependency_scopes(), ["deps", "deps-dev"]);
+    }
+
+    #[test]
+    fn a_file_without_scopes_has_none() {
+        let (_dir, file) = create_temp_config_file("include-merge-commits = false\n");
+
+        let config = ChangeLogConfig::from_file(&file).unwrap();
+
+        assert!(config.dependency_scopes().is_empty());
+    }
+
+    #[test]
+    fn publish_dependencies_publishes_the_group_the_configuration_has() {
+        let mut config = ChangeLogConfig::default();
+        config.remove_commit_groups(&["dependencies".to_string()]);
+        assert!(!config.headings.contains("Dependencies"));
+
+        config.publish_dependencies();
+
+        assert!(config.headings.contains("Dependencies"));
+    }
+
+    #[test]
+    fn publish_dependencies_adds_the_default_group_when_it_is_missing() {
+        let mut config = without_dependencies();
+
+        config.publish_dependencies();
+
+        assert!(config.has_group("Dependencies"));
+        assert!(config.headings.contains("Dependencies"));
+        assert_eq!(
+            config.groups_mapping().get("dependency"),
+            Some(&"Dependencies".to_string())
+        );
+    }
+
+    /// A configuration file that keeps the `dependency` type under `Security`
+    /// keeps it there; the scope rule still gets its group.
+    #[test]
+    fn publish_dependencies_keeps_the_dependency_type_where_the_file_put_it() {
+        let mut config = without_dependencies();
+        config.add_group(Group::new_with_name_types_and_publish_flag(
+            "Security",
+            &["security", "dependency"],
+            true,
+        ));
+        config.set_dependency_scopes(["deps"]);
+
+        config.publish_dependencies();
+
+        assert!(config.has_group("Dependencies"));
+        assert!(config.headings.contains("Dependencies"));
+        assert_eq!(
+            config.groups_mapping().get("dependency"),
+            Some(&"Security".to_string())
+        );
+    }
+
+    #[test]
+    fn publish_dependencies_adds_no_empty_group_when_no_scope_is_set() {
+        let mut config = without_dependencies();
+        config.add_group(Group::new_with_name_types_and_publish_flag(
+            "Security",
+            &["security", "dependency"],
+            true,
+        ));
+
+        config.publish_dependencies();
+
+        assert!(!config.has_group("Dependencies"));
+    }
+
+    #[test]
+    fn publish_security_in_a_file_without_security_adds_only_the_security_type() {
+        let mut config = ChangeLogConfig::default();
+        config.groups.retain(|_, g| g.name() != "Security");
+
+        config.publish_security();
+
+        assert_eq!(
+            config.groups_mapping().get("security"),
+            Some(&"Security".to_string())
+        );
+        assert_eq!(
+            config.groups_mapping().get("dependency"),
+            Some(&"Dependencies".to_string())
+        );
     }
 }
