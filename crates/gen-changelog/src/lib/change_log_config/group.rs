@@ -35,7 +35,7 @@ impl Group {
     }
 
     pub fn cc_types(&self) -> Vec<&str> {
-        self.cc_types.iter().map(|s| s.as_str()).collect()
+        self.cc_types.iter().map(String::as_str).collect()
     }
 
     pub fn set_publish(&mut self) -> &mut Self {
