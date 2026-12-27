@@ -205,10 +205,10 @@ impl ConvCommit {
                 continue;
             }
 
-            if let Some(length) = token_of(line) {
-                if !in_block || starts_paragraph || in_footers {
-                    return Some((index, length));
-                }
+            if let Some(length) = token_of(line)
+                && (!in_block || starts_paragraph || in_footers)
+            {
+                return Some((index, length));
             }
             // a paragraph that starts with a footer is a footer block to its end
             in_footers = in_footers || (starts_paragraph && is_footer_line(line));

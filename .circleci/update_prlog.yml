@@ -11,7 +11,7 @@ version: 2.1
 parameters:
   min-rust-version:
     type: string
-    default: "1.87"
+    default: "1.89"
   update_pcu:
     type: boolean
     default: false
