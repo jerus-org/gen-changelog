@@ -5,9 +5,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-27
+
+No notable changes.
+
 ## [0.3.0] - 2026-12-26
 
-Summary: Breaking Changes[6], Added[2], Changed[2], Fixed[5]
+Summary: Breaking Changes[6], Added[2], Changed[2], Dependencies[2], Fixed[2]
 
 ### Breaking Changes
 
@@ -46,14 +50,15 @@ Summary: Breaking Changes[6], Added[2], Changed[2], Fixed[5]
 
  - fix: write the saved configuration in a fixed order
  - fix: let chore follow the groups mapping
- - fix(deps): lock file maintenance
- - fix(deps): update rust crate uuid to 1.30.0
- - fix(deps): update rust crate thiserror to 2.0.24
 
 ### Changed
 
  - refactor: name the method in Group::cc_types
  - refactor: use a method path for the template copy
+
+### Dependencies
+
+ - Updated dependencies: uuid 1.30.0, thiserror 2.0.24
 
 ## [0.2.0] - 2026-12-23
 
@@ -78,11 +83,10 @@ Summary: Breaking Changes[1], Added[1], Fixed[4]
 
 ## [0.1.16] - 2026-12-21
 
-Summary: Fixed[8]
+Summary: Dependencies[1], Fixed[7]
 
 ### Fixed
 
- - fix(deps): update rust crate git2 to 0.22.0
  - fix(tags): recognise 10+ majors and pre-release hyphens
  - fix(cli): require a semantic next version
  - fix(summary): count only the groups listed
@@ -90,6 +94,10 @@ Summary: Fixed[8]
  - fix(tags): date lightweight tags by their commit
  - fix(sections): keep releases with no listed commits
  - fix(release): fail when versions are lost
+
+### Dependencies
+
+ - fix(deps): update rust crate git2 to 0.22.0
 
 ## [0.1.15] - 2026-12-21
 
@@ -118,58 +126,35 @@ Summary: Added[1], Changed[1], Fixed[10]
 
 ## [0.1.14] - 2026-12-18
 
-Summary: Added[1], Changed[1], Fixed[10]
+Summary: Added[1], Dependencies[10], Security[1]
 
 ### Added
 
  - feat: list breaking changes first
 
-### Fixed
-
- - fix(deps): update rust crate jiff to 1.1.1
- - fix(deps): update rust crate rstest to 0.29.1
- - fix(deps): update rust crate env_logger to 0.11.13
- - fix(deps): update rust crate url to 2.5.9
- - fix(deps): update rust crate toml to 1.2.3
- - fix(deps): update rust crate rstest to 0.29.0
- - fix(deps): update rust crate uuid to 1.29.3
- - fix(deps): update rust crate log to 0.4.35
- - fix(deps): update rust crate env_logger to 0.11.12
- - fix(deps): update rust crate clap to 4.6.10
-
-### Changed
+### Security
 
  - refactor: use jiff not chrono for tag dates
 
+### Dependencies
+
+ - Updated dependencies: jiff 1.1.1, rstest 0.29.1, env_logger 0.11.13, url 2.5.9, toml 1.2.3, uuid 1.29.3, log 0.4.35, clap 4.6.10
+
 ## [0.1.13] - 2026-10-25
 
-Summary: Fixed[14]
+Summary: Dependencies[14]
 
-### Fixed
+### Dependencies
 
- - fix(deps): update rust crate rstest to 0.28.0
- - fix(deps): update rust crate toml to 1.1.8
- - fix(deps): update rust crate thiserror to 2.0.21
- - fix(deps): update rust crate serde_json to 1.0.154
- - fix(deps): update rust crate lazy-regex to 3.6.2
- - fix(deps): update rust crate clap to 4.6.7
- - fix(deps): update rust crate cargo_toml to 1.0.1
- - fix(deps): update rust crate uuid to 1.29.0
- - fix(deps): update rust crate uuid to 1.25.0
- - fix(deps): update rust crate toml to 1.1.4
- - fix(deps): update rust crate thiserror to 2.0.20
- - fix(deps): update rust crate log to 0.4.34
- - fix(deps): update rust crate lazy-regex to 3.6.1
- - fix(deps): update rust crate clap to 4.6.6
+ - Updated dependencies: rstest 0.28.0, toml 1.1.8, thiserror 2.0.21, serde_json 1.0.154, lazy-regex 3.6.2, clap 4.6.7, cargo_toml 1.0.1, uuid 1.29.0, log 0.4.34
 
 ## [0.1.12] - 2026-07-24
 
-Summary: Fixed[2]
+Summary: Dependencies[2]
 
-### Fixed
+### Dependencies
 
- - fix(deps): update rust crate trycmd to 1.2.1
- - fix(deps): update rust crate clap to 4.6.4
+ - Updated dependencies: trycmd 1.2.1, clap 4.6.4
 
 ## [0.1.11] - 2026-07-21
 
@@ -181,54 +166,36 @@ Summary: Fixed[1]
 
 ## [0.1.10] - 2026-07-21
 
-Summary: Fixed[6]
+Summary: Dependencies[4], Fixed[2]
 
 ### Fixed
 
- - fix(deps): update rust crate uuid to 1.24.0
- - fix(deps): update rust crate toml to 1.1.3
- - fix(deps): update rust crate thiserror to 2.0.19
- - fix(deps): update rust crate clap to 4.6.3
  - fix: drop redundant borrow in panic! arg
  - fix: scope release tags to package family
 
+### Dependencies
+
+ - Updated dependencies: uuid 1.24.0, toml 1.1.3, thiserror 2.0.19, clap 4.6.3
+
 ## [0.1.9] - 2026-06-30
 
-Summary: Fixed[12]
+Summary: Dependencies[11], Fixed[1]
 
 ### Fixed
 
- - fix(deps): update rust crate cargo_toml to v1
- - fix(deps): update rust crate env_logger to 0.11.11
- - fix(deps): update rust crate uuid to 1.23.4
- - fix(deps): update rust crate log to 0.4.33
- - fix(deps): update rust crate snapbox to 1.2.2
  - fix: adapt to git2 0.21 breaking changes
- - fix(deps): update rust crate serde_json to 1.0.150
- - fix(deps): update rust crate uuid to 1.23.1
- - fix(deps): update rust crate toml to 1.1.2
- - fix(deps): update rust crate snapbox to 1.2.1
- - fix(deps): update rust crate semver to 1.0.28
- - fix(deps): update rust crate clap to 4.6.1
+
+### Dependencies
+
+ - Updated dependencies: cargo_toml 1, env_logger 0.11.11, uuid 1.23.4, log 0.4.33, snapbox 1.2.2, serde_json 1.0.150, toml 1.1.2, semver 1.0.28, clap 4.6.1
 
 ## [0.1.8] - 2026-03-28
 
-Summary: Fixed[12]
+Summary: Dependencies[12]
 
-### Fixed
+### Dependencies
 
- - fix(deps): update rust crate uuid to 1.23.0
- - fix(deps): update rust crate toml to 1.1.0
- - fix(deps): update rust crate tempfile to 3.27.0
- - fix(deps): update rust crate clap to 4.6.0
- - fix(deps): update rust crate env_logger to 0.11.10
- - fix(deps): update rust crate lazy-regex to 3.6.0
- - fix(deps): update rust crate toml to 1.0.3
- - fix(deps): update rust crate env_logger to 0.11.9
- - fix(deps): update rust crate criterion to 0.8.2
- - fix(deps): update rust crate clap to 4.5.60
- - fix(deps): update rust crate uuid to 1.21.0
- - fix(deps): update rust crate tempfile to 3.25.0
+ - Updated dependencies: uuid 1.23.0, toml 1.1.0, tempfile 3.27.0, clap 4.6.0, env_logger 0.11.10, lazy-regex 3.6.0, criterion 0.8.2
 
 ## [0.1.7] - 2026-02-26
 
@@ -240,7 +207,7 @@ No notable changes.
 
 ## [0.1.5] - 2026-02-21
 
-Summary: Added[3], Changed[6], Fixed[11]
+Summary: Added[3], Changed[6], Dependencies[5], Fixed[6]
 
 ### Added
 
@@ -255,11 +222,6 @@ Summary: Added[3], Changed[6], Fixed[11]
  - fix: move docs into crate and restore README rebuild
  - fix: include docs/lib.md in cargo package
  - fix(release): remove non-existent src/lib.rs from replacements
- - fix(deps): update rust crate toml to v1
- - fix(deps): update rust crate uuid to 1.20.0
- - fix(deps): update rust crate git2 to 0.20.4
- - fix(deps): update rust crate clap to 4.5.56
- - fix(deps): update rust crate thiserror to 2.0.18
  - fix: mark doc tests requiring git repo as ignored
 
 ### Changed
@@ -271,25 +233,17 @@ Summary: Added[3], Changed[6], Fixed[11]
  - ♻️ refactor(package): restructure Cargo handling
  - refactor: convert to workspace structure
 
+### Dependencies
+
+ - Updated dependencies: toml 1, uuid 1.20.0, git2 0.20.4, clap 4.5.56, thiserror 2.0.18
+
 ## [0.1.4] - 2026-01-11
 
-Summary: Fixed[13]
+Summary: Dependencies[13]
 
-### Fixed
+### Dependencies
 
- - fix(deps): update rust crate uuid to 1.19.0
- - fix(deps): update rust crate tempfile to 3.24.0
- - fix(deps): update rust crate lazy-regex to 3.5.1
- - fix(deps): update rust crate criterion to 0.8.1
- - fix(deps): update rust crate url to 2.5.8
- - fix(deps): update rust crate trycmd to 0.15.11
- - fix(deps): update rust crate toml to 0.9.11
- - fix(deps): update rust crate thiserror to 2.0.17
- - fix(deps): update rust crate snapbox to 0.6.24
- - fix(deps): update rust crate semver to 1.0.27
- - fix(deps): update rust crate log to 0.4.29
- - fix(deps): update rust crate git2 to 0.20.3
- - fix(deps): update rust crate clap to 4.5.54
+ - Updated dependencies: uuid 1.19.0, tempfile 3.24.0, lazy-regex 3.5.1, criterion 0.8.1, url 2.5.8, trycmd 0.15.11, toml 0.9.11, thiserror 2.0.17, snapbox 0.6.24, semver 1.0.27, log 0.4.29, git2 0.20.3, clap 4.5.54
 
 ## [0.1.3] - 2025-09-28
 
@@ -343,6 +297,7 @@ No notable changes.
 
 No notable changes.
 
+[0.3.1]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.3.0...gen-changelog-v0.3.1
 [0.3.0]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.2.0...gen-changelog-v0.3.0
 [0.2.0]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.1.16...gen-changelog-v0.2.0
 [0.1.16]: https://github.com/jerus-org/gen-changelog/compare/gen-changelog-v0.1.15...gen-changelog-v0.1.16

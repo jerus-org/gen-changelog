@@ -57,7 +57,7 @@ Or by configuring the dependencies manually in `Cargo.toml`:
 
 ```toml
 [dependencies]
-gen-changelog = "0.3.0"
+gen-changelog = "0.3.1"
 ```
 
 ### Default Configuration
