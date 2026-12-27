@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- chore-raise rust-version to 1.89(pr [#433])
+
 ### Fixed
 
 - deps: update dependency toolkit to v8.1.4(pr [#431])
@@ -935,6 +939,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#427]: https://github.com/jerus-org/gen-changelog/pull/427
 [#430]: https://github.com/jerus-org/gen-changelog/pull/430
 [#431]: https://github.com/jerus-org/gen-changelog/pull/431
+[#433]: https://github.com/jerus-org/gen-changelog/pull/433
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/jerus-org/gen-changelog/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/jerus-org/gen-changelog/compare/v0.1.15...v0.2.0
