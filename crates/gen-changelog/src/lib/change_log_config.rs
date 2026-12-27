@@ -409,10 +409,10 @@ impl Serialize for OrderedGroups<'_> {
         let mut written: HashSet<&str> = HashSet::new();
         let mut ordered: Vec<(&String, &Group)> = Vec::with_capacity(self.groups.len());
         for heading in self.headings.values() {
-            if let Some((name, group)) = self.groups.get_key_value(heading) {
-                if written.insert(name) {
-                    ordered.push((name, group));
-                }
+            if let Some((name, group)) = self.groups.get_key_value(heading)
+                && written.insert(name)
+            {
+                ordered.push((name, group));
             }
         }
         let mut rest: Vec<(&String, &Group)> = self

@@ -553,10 +553,10 @@ impl ChangeLogBuilder {
         // Anchor the output path to the repository so `save` does not depend on
         // the current working directory (issue #284). An explicitly configured
         // root takes precedence.
-        if self.repository_root.is_none() {
-            if let Some(workdir) = repository.workdir() {
-                self.repository_root = Some(workdir.to_path_buf());
-            }
+        if self.repository_root.is_none()
+            && let Some(workdir) = repository.workdir()
+        {
+            self.repository_root = Some(workdir.to_path_buf());
         }
 
         // Links need a GitHub remote. Without one the change log is written
@@ -738,46 +738,44 @@ impl ChangeLogBuilder {
         &mut self,
         next_version: Option<&String>,
     ) -> &mut Self {
-        if !self.sections.is_empty() {
-            if let Some(nv) = next_version {
-                // The heading and its link are renamed together or not at all.
-                let Some(tag) = self.next_tag_name(nv) else {
-                    log::warn!(
-                        "cannot name the tag for `{nv}` without a package name; \
-                         the unreleased section is left as it is"
-                    );
-                    return self;
-                };
-
-                log::debug!(
-                    "Setting unreleased section `{}` to `{nv}`",
-                    self.sections[0].header()
+        if !self.sections.is_empty()
+            && let Some(nv) = next_version
+        {
+            // The heading and its link are renamed together or not at all.
+            let Some(tag) = self.next_tag_name(nv) else {
+                log::warn!(
+                    "cannot name the tag for `{nv}` without a package name; \
+                    the unreleased section is left as it is"
                 );
+                return self;
+            };
 
-                let is_version = self.sections[0].set_version(nv);
-                if !is_version {
-                    log::warn!(
-                        "next version `{nv}` is not a semantic version; \
-                         the unreleased section is left as it is"
-                    );
-                } else if let Some(latest) = self.sections[0]
-                    .tag()
-                    .and_then(Tag::version)
-                    .and_then(|next| self.release_not_before(next))
-                {
-                    log::warn!(
-                        "next version `{nv}` is not greater than the latest release `{latest}`"
-                    );
-                }
+            log::debug!(
+                "Setting unreleased section `{}` to `{nv}`",
+                self.sections[0].header()
+            );
 
-                log::debug!(
-                    "Updated unreleased section tag is `{:?}`.",
-                    self.sections[0].tag()
+            let is_version = self.sections[0].set_version(nv);
+            if !is_version {
+                log::warn!(
+                    "next version `{nv}` is not a semantic version; \
+                    the unreleased section is left as it is"
                 );
+            } else if let Some(latest) = self.sections[0]
+                .tag()
+                .and_then(Tag::version)
+                .and_then(|next| self.release_not_before(next))
+            {
+                log::warn!("next version `{nv}` is not greater than the latest release `{latest}`");
+            }
 
-                if is_version {
-                    self.relink_unreleased(nv, &tag);
-                }
+            log::debug!(
+                "Updated unreleased section tag is `{:?}`.",
+                self.sections[0].tag()
+            );
+
+            if is_version {
+                self.relink_unreleased(nv, &tag);
             }
         }
         self

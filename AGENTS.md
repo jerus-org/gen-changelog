@@ -3,7 +3,7 @@
 This file provides guidance to WARP (warp.dev) when working with code in this repository.
 
 ## Quick project facts
-- Rust workspace (edition 2024) with MSRV **Rust 1.87** (see root `Cargo.toml`).
+- Rust workspace (edition 2024) with MSRV **Rust 1.89** (see root `Cargo.toml`).
 - Primary crate is `crates/gen-changelog/` which contains:
   - Library crate: `gen_changelog` (`crates/gen-changelog/src/lib/lib.rs`)
   - Binary crate: `gen-changelog` CLI (`crates/gen-changelog/src/cli/main.rs`)

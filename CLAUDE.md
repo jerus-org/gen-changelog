@@ -76,7 +76,7 @@ diff. Run `just fmt` first and revert format drift onto unrelated files.
 
 ## Repository-specific rules
 
-- Edition 2024. `rust-version` is 1.87: keep it in step with the
+- Edition 2024. `rust-version` is 1.89: keep it in step with the
   `min-rust-version` pipeline parameter in `.circleci/config.yml`.
 - Tag prefix: crate `gen-changelog-v<VERSION>`. The workspace release uses the
   root `release.toml`, which does not consolidate commits.
