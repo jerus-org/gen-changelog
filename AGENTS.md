@@ -70,7 +70,7 @@ Run the CLI integration tests (trycmd):
 - Root is a thin workspace wrapper (`Cargo.toml`) pointing at `crates/gen-changelog`.
 - `docs/` contains the long-form docs that are embedded/assembled into published documentation:
   - `crates/gen-changelog/src/lib/lib.rs` includes `docs/lib.md` as crate-level docs.
-  - Root `release-hook.sh` rebuilds `README.md` from `docs/readme/*` + `docs/*.md`.
+  - `crates/gen-changelog/release-hook.sh` rebuilds `crates/gen-changelog/README.md` from `docs/readme/*` + `docs/main.md`. The root `README.md` is written by hand and is not rebuilt.
 
 ### CLI flow (`crates/gen-changelog/src/cli/*`)
 - `main.rs` is a small clap entrypoint:
@@ -121,10 +121,9 @@ Key internal modules:
 ## CI and release automation notes
 - CI is configured via CircleCI in `.circleci/config.yml` (the repo has no GitHub Actions workflows).
 - Releases appear to be driven by **cargo-release** configuration:
-  - Root `release.toml` + `release-hook.sh`:
-    - rebuilds root `README.md`
-    - runs `gen-changelog generate --display-summaries --next-version "$SEMVER"`
+  - Root `release.toml`: the tag and commit settings, and the `PRLOG.md` and version replacements.
   - Crate-local `crates/gen-changelog/release.toml` + `crates/gen-changelog/release-hook.sh`:
-    - generates `crates/gen-changelog/CHANGELOG.md` using `NEW_VERSION` (or a positional arg)
+    - rebuilds `crates/gen-changelog/README.md` from `docs/`
+    - generates `crates/gen-changelog/CHANGELOG.md` with `gen-changelog generate --package gen-changelog`
 
 When working on release behavior, check both the root and crate-local release configs/scripts, since they target different outputs.
