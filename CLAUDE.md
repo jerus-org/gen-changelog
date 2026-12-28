@@ -56,7 +56,8 @@ crates/gen-changelog/
   list; people are trusted by being collaborators with write access.
 - `PRLOG.md` and `crates/gen-changelog/CHANGELOG.md` are generated: do not edit
   them. `crates/gen-changelog/README.md` is rebuilt at release from
-  `crates/gen-changelog/docs/`: edit the sources.
+  `crates/gen-changelog/docs/`: edit the sources. The workspace `README.md`
+  is written by hand and is not rebuilt; `tests/workspace_readme.rs` checks it.
 
 ## Development commands
 
