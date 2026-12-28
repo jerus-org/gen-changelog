@@ -34,7 +34,7 @@ fn sample_config(doc: &str) -> String {
 
 #[test]
 fn the_sample_configuration_in_each_document_loads() {
-    for doc in ["docs/lib.md", "docs/readme/lib.md"] {
+    for doc in ["docs/lib.md", "docs/main.md"] {
         let td = TempDir::new().unwrap();
         let file = td.path().join("gen-changelog.toml");
         fs::write(&file, sample_config(&read(doc))).unwrap();

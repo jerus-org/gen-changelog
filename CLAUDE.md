@@ -55,9 +55,15 @@ crates/gen-changelog/
   from the branch under review. Only GitHub App bot addresses go in its allow
   list; people are trusted by being collaborators with write access.
 - `PRLOG.md` and `crates/gen-changelog/CHANGELOG.md` are generated: do not edit
-  them. `crates/gen-changelog/README.md` is rebuilt at release from
-  `crates/gen-changelog/docs/`: edit the sources. The workspace `README.md`
-  is written by hand and is not rebuilt; `tests/workspace_readme.rs` checks it.
+  them. `crates/gen-changelog/README.md` is built from `docs/readme/head.md`,
+  `start.md` and `tail.md` (the list in `release-hook.sh`): edit those, then
+  rebuild it with `cat docs/readme/head.md docs/readme/start.md
+  docs/readme/tail.md > README.md` from the crate directory.
+  `ci/check-readme.sh` fails when the committed file is not that build, has a
+  relative link or a link to a missing file or heading, or has a stale Rust
+  badge; the release rebuilds it too. The workspace `README.md` is written by
+  hand and is not rebuilt; `ci/check-readme.sh` checks its crates table, links,
+  names and badge.
 
 ## Development commands
 
@@ -67,6 +73,7 @@ cargo fmt --all -- --check
 cargo clippy --all --tests --all-features -- -D warnings
 cargo nextest run --workspace --all-features   # CI uses nextest; `just unit-tests` runs cargo test
 cargo test --doc
+ci/check-readme.sh                              # the crate README: build, links, badge
 cargo audit -D warnings                         # reads .cargo/audit.toml
 cargo msrv verify                               # workstation tool
 ```

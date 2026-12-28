@@ -70,7 +70,7 @@ Run the CLI integration tests (trycmd):
 - Root is a thin workspace wrapper (`Cargo.toml`) pointing at `crates/gen-changelog`.
 - `docs/` contains the long-form docs that are embedded/assembled into published documentation:
   - `crates/gen-changelog/src/lib/lib.rs` includes `docs/lib.md` as crate-level docs.
-  - `crates/gen-changelog/release-hook.sh` rebuilds `crates/gen-changelog/README.md` from `docs/readme/*` + `docs/main.md`. The root `README.md` is written by hand and is not rebuilt.
+  - `crates/gen-changelog/release-hook.sh` rebuilds `crates/gen-changelog/README.md` from `docs/readme/head.md`, `start.md` and `tail.md`; the committed README must equal that build (`ci/check-readme.sh` checks it, with its links and badge; `tests/crate_readme.rs` runs the quick start). The root `README.md` is written by hand and is not rebuilt.
 
 ### CLI flow (`crates/gen-changelog/src/cli/*`)
 - `main.rs` is a small clap entrypoint:

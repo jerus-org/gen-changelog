@@ -18,8 +18,3 @@ pub use change_log_config::{ChangeLogConfig, EntryPrefix, ReleasePattern};
 pub use error::Error;
 pub use package::RustPackages;
 pub use yanked_releases::{DEFAULT_YANKED_FILENAME, YankedReleases};
-
-// Compiles the examples in the README source, so that they cannot go stale.
-#[cfg(doctest)]
-#[doc = include_str!("../../docs/readme/lib.md")]
-struct ReadmeLibraryExamples;
