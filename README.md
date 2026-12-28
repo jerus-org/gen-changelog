@@ -1,6 +1,6 @@
 ![Gen-changelog: change logs from conventional commits][splash]
 
-[splash]: assets/splash.svg
+[splash]: https://raw.githubusercontent.com/jerus-org/gen-changelog/main/assets/splash.svg
 
 [![Rust 1.89+][version-badge]][version-url]
 [![circleci-badge]][circleci-url]
