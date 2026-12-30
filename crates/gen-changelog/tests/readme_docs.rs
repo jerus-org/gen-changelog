@@ -1,6 +1,6 @@
-//! The documents the README and the crate docs are built from must stay true:
-//! the sample configuration loads, and the install snippet is kept current by
-//! the release.
+//! The documents the README and the guide are built from must stay true: the
+//! sample configuration loads, and a quoted version is kept current by the
+//! release.
 
 use std::{
     fs,
@@ -34,17 +34,13 @@ fn sample_config(name: &str, doc: &str, heading: &str) -> String {
 }
 
 #[test]
-fn the_sample_configuration_in_each_document_loads() {
-    for (doc, heading) in [
-        ("docs/lib.md", "### Configuration File"),
-        ("docs/guide.md", "## Configuration"),
-    ] {
-        let td = TempDir::new().unwrap();
-        let file = td.path().join("gen-changelog.toml");
-        fs::write(&file, sample_config(doc, &read(doc), heading)).unwrap();
-        if let Err(e) = ChangeLogConfig::from_file(file.to_str().unwrap()) {
-            panic!("the sample configuration in {doc} does not load: {e}");
-        }
+fn the_sample_configuration_in_the_guide_loads() {
+    let doc = "docs/guide.md";
+    let td = TempDir::new().unwrap();
+    let file = td.path().join("gen-changelog.toml");
+    fs::write(&file, sample_config(doc, &read(doc), "## Configuration")).unwrap();
+    if let Err(e) = ChangeLogConfig::from_file(file.to_str().unwrap()) {
+        panic!("the sample configuration in {doc} does not load: {e}");
     }
 }
 
@@ -72,9 +68,10 @@ fn documents() -> Vec<PathBuf> {
 #[test]
 fn every_document_that_quotes_the_version_is_updated_by_the_release() {
     let release: toml::Table = toml::from_str(&read("release.toml")).expect("parse release.toml");
-    let replacements = release["pre-release-replacements"]
-        .as_array()
-        .expect("pre-release-replacements");
+    let replacements = release
+        .get("pre-release-replacements")
+        .and_then(|r| r.as_array())
+        .map_or(&[][..], |r| &r[..]);
     let quote = Regex::new(r#"gen-changelog = "\d+\.\d+\.\d+""#).unwrap();
 
     for doc in documents() {
@@ -102,5 +99,28 @@ fn every_document_that_quotes_the_version_is_updated_by_the_release() {
             "the {relative} replacement must say `exactly = 1`, or a miss is silent"
         );
         assert_eq!(1, found, "the {relative} replacement matches {found} times");
+    }
+}
+
+/// A replacement that matches nothing makes `cargo release` fail, so each one
+/// must still name a document and match its text exactly once.
+#[test]
+fn every_release_replacement_still_matches_its_document() {
+    let release: toml::Table = toml::from_str(&read("release.toml")).expect("parse release.toml");
+    let replacements = release
+        .get("pre-release-replacements")
+        .and_then(|r| r.as_array())
+        .map_or(&[][..], |r| &r[..]);
+
+    for rule in replacements {
+        let file = rule["file"].as_str().expect("a file for the replacement");
+        let text = fs::read_to_string(crate_dir().join(file))
+            .unwrap_or_else(|e| panic!("the replacement names {file}: {e}"));
+        let search = Regex::new(rule["search"].as_str().unwrap()).unwrap();
+        let found = search.find_iter(&text).count();
+        assert_eq!(
+            1, found,
+            "the replacement for {file} matches {found} times, and the release needs exactly 1"
+        );
     }
 }

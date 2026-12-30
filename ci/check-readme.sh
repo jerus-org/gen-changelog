@@ -18,6 +18,12 @@
 # relative link names a file that exists and, when it has a fragment, a heading
 # that exists.
 #
+# The library, which is internal to the command and has no documented API:
+#   - building its documentation leaves nothing but the front page, so docs.rs
+#     shows no item or module;
+#   - a link of the front page into this repository names a file that exists
+#     and, when it has a fragment, a heading that exists.
+#
 # The workspace README, which is written by hand:
 #   - the crates table has a row, and a link to the README, for every member;
 #   - a relative link names a file that exists;
@@ -120,6 +126,31 @@ check_doc_links() {
     done <<<"$(link_targets "${file}")"
 }
 
+# The documentation of the library is its front page and nothing else: any other
+# file is the page of an item or of a module.
+check_library_hidden() {
+    local target="${CARGO_TARGET_DIR:-${root}/target}" dir entry name extra=""
+    if ! cargo doc --quiet --no-deps --lib -p gen-changelog --manifest-path "${root}/Cargo.toml"; then
+        problem "cargo doc failed for the library"
+        return
+    fi
+    dir="${target}/doc/gen_changelog"
+    if [[ ! -d "${dir}" ]]; then
+        problem "cargo doc wrote no documentation for the library in ${dir}"
+        return
+    fi
+    for entry in "${dir}"/*; do
+        name="${entry##*/}"
+        case "${name}" in
+            index.html | all.html | sidebar-items.js) ;;
+            *) extra="${extra}${name} " ;;
+        esac
+    done
+    if [[ -n "${extra}" ]]; then
+        problem "the library documents more than its front page: ${extra}"
+    fi
+}
+
 rust_version="$(sed -n 's/^rust-version = "\([0-9.]*\)"$/\1/p' "${root}/Cargo.toml")"
 check_badge() {
     local file="$1" name="$2"
@@ -177,6 +208,11 @@ check_badge "${readme}" "crate README"
 
 check_doc_links "${crate}/docs/guide.md" "the guide"
 check_doc_links "${crate}/docs/reference.md" "the command reference"
+
+# --- The library -------------------------------------------------------------
+
+check_library_hidden
+check_repo_links "${crate}/docs/lib.md" "the library notice"
 
 # --- The workspace README ----------------------------------------------------
 
@@ -241,6 +277,7 @@ check_badge "${workspace_readme}" "workspace README"
 if [[ ${failed} -eq 0 ]]; then
     echo "crate README: built from its sources, ${crate_links} links into the repository resolve, no relative links, badge names Rust ${rust_version}"
     echo "guide and command reference: every relative link and heading resolves"
+    echo "library: its documentation is the front page only, and its links resolve"
     echo "workspace README: every crate listed, ${workspace_links} links into the repository resolve, links name this repository, badge names Rust ${rust_version}"
 fi
 exit "${failed}"
