@@ -6,5 +6,4 @@ pre-release-hook = ["./release-hook.sh"]
 # replacements, so the replacements update the sources, not the README.
 pre-release-replacements = [
     { file = "docs/lib.md", search = "gen-changelog = \"\\d+\\.\\d+\\.\\d+\"", replace = "gen-changelog = \"{{version}}\"", exactly = 1 },
-    { file = "docs/readme/lib.md", search = "gen-changelog = \"\\d+\\.\\d+\\.\\d+\"", replace = "gen-changelog = \"{{version}}\"", exactly = 1 },
 ]

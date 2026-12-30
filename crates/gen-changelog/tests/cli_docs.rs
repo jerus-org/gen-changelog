@@ -1,4 +1,4 @@
-//! The CLI reference in `docs/main.md` (the source of the README) must match
+//! The CLI reference in `docs/main.md` (the guide the crate README links to) must match
 //! the binary: every documented example runs, the option tables list exactly
 //! the options `--help` lists, and the quoted top-level help is the real one.
 

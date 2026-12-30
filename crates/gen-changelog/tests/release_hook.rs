@@ -40,8 +40,7 @@ fn workspace() -> TempDir {
     write(&root.join(format!("crates/{CRATE}/src/lib.rs")), "\n");
     for doc in [
         "docs/readme/head.md",
-        "docs/readme/lib.md",
-        "docs/main.md",
+        "docs/readme/start.md",
         "docs/readme/tail.md",
     ] {
         write(&root.join(format!("crates/{CRATE}/{doc}")), "text\n");
@@ -250,8 +249,7 @@ fn workspace_with_an_earlier_release() -> TempDir {
     write(&root.join(format!("crates/{CRATE}/src/lib.rs")), "\n");
     for doc in [
         "docs/readme/head.md",
-        "docs/readme/lib.md",
-        "docs/main.md",
+        "docs/readme/start.md",
         "docs/readme/tail.md",
     ] {
         write(&root.join(format!("crates/{CRATE}/{doc}")), "text\n");
