@@ -24,6 +24,10 @@ Install the tool and run it in a repository as the [README](../README.md) shows.
 3. **Groups Changes**: Organizes commits by type and version
 4. **Generates Changelog**: Outputs formatted changelog following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) standard
 
+### What it needs
+
+A git repository whose commits follow the [conventions below](#commit-conventions). The comparison and release links need a remote named `origin` on GitHub. It may be an `https://github.com/owner/repo` URL, with or without `.git`, `git@github.com:owner/repo.git` or `ssh://git@github.com/owner/repo.git`. Without one, or with a remote that is not on GitHub or is not named `origin`, the change log is still written, without links, and the tool logs a warning.
+
 ## Commit conventions
 
 A commit is listed by its type, and a footer, a scope or an advisory id in it can change where it goes. This section says which types there are, which heading each commit goes under, and what to write to get a commit under a heading.
@@ -79,6 +83,17 @@ A commit is placed by the first rule that applies:
 3. Any other commit with a dependency scope goes under `Dependencies`.
 4. A commit with a `Removed:` footer goes under `Removed`, and one with a `Deprecated:` footer under `Deprecated`.
 5. Otherwise the type of the commit decides.
+
+### Breaking changes
+
+A reader of a change log wants to know first what will break, so breaking changes are always listed, and always first. This is built in and is not a configurable group.
+
+- **What counts as breaking** ([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#specification)): a `!` immediately before the colon in the type or scope prefix (`feat(api)!: ...`), or a `BREAKING CHANGE:` footer. `BREAKING-CHANGE:` is accepted as a synonym.
+- **Where they appear**: under a `### Breaking Changes` heading at the top of the release, ahead of every other heading. A commit listed there is not repeated under its own group.
+- **Always listed**: whatever the type of the commit, including types in groups that are not published (`docs!`, `chore!`, `ci!`), and whatever the `[headings]` table and the `publish` setting of its group say. No configuration hides or reorders it.
+- **What is printed**: the subject of the commit. For a footer, the text of the footer is also listed, indented under the entry, through any continuation lines to the next blank line or footer. The body of a commit with a `!` is not printed.
+- **Summary line**: with `--display-summaries`, Breaking Changes is counted first, and its commits are not counted again under their own group.
+- **No breaking commits**: the heading does not appear.
 
 ### Security
 

@@ -88,8 +88,9 @@ diff. Run `just fmt` first and revert format drift onto unrelated files.
   `min-rust-version` pipeline parameter in `.circleci/config.yml`.
 - Tag prefix: crate `gen-changelog-v<VERSION>`. The workspace release uses the
   root `release.toml`, which does not consolidate commits.
-- A release rewrites the version text in `crates/gen-changelog/docs/lib.md` and
-  the crate README: do not edit those version strings by hand.
+- The library is internal to the command and has no stability promise: its
+  exports are `#[doc(hidden)]`, and `ci/check-readme.sh` fails if the library
+  documents more than its front page. Keep a new export hidden.
 
 ## CI/CD
 

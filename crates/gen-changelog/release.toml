@@ -2,8 +2,6 @@ pre-release-commit-message = "chore: Release gen-changelog v{{version}}"
 tag-message = "{{tag_name}}"
 tag-name = "gen-changelog-v{{version}}"
 pre-release-hook = ["./release-hook.sh"]
-# The README is rebuilt from `docs/` by the release hook, after the
-# replacements, so the replacements update the sources, not the README.
-pre-release-replacements = [
-    { file = "docs/lib.md", search = "gen-changelog = \"\\d+\\.\\d+\\.\\d+\"", replace = "gen-changelog = \"{{version}}\"", exactly = 1 },
-]
+# A document that quotes the version of the crate needs a replacement here:
+# tests/readme_docs.rs checks that it has one, and that each replacement still
+# matches its document once.

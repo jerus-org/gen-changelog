@@ -5,7 +5,6 @@
 [![Rust 1.89+][version-badge]][version-url]
 [![circleci-badge]][circleci-url]
 [![Crates.io][crates-badge]][crates-url]
-[![Docs][docs-badge]][docs-url]
 [![MIT licensed][mit-badge]][mit-url]
 [![APACHE licensed][apache-badge]][apache-url]
 [![BuyMeaCoffee][bmac-badge]][bmac-url]
@@ -21,8 +20,6 @@
 [circleci-url]: https://dl.circleci.com/status-badge/redirect/gh/jerus-org/gen-changelog/tree/main
 [version-badge]: https://img.shields.io/badge/rust-1.89+-orange.svg
 [version-url]: https://www.rust-lang.org
-[docs-badge]:  https://docs.rs/gen-changelog/badge.svg
-[docs-url]:  https://docs.rs/gen-changelog
 [bmac-badge]: https://badgen.net/badge/icon/buymeacoffee?color=yellow&icon=buymeacoffee&label
 [bmac-url]: https://buymeacoffee.com/jerusdp
 [ghub-badge]: https://img.shields.io/badge/sponsor-30363D?logo=GitHub-Sponsors&logoColor=#white
