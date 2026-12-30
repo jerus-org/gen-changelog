@@ -225,7 +225,7 @@ The keys, and where each is described:
 - `include-unrecognised-commits`: under Types and groups.
 - `include-merge-commits`: lists the merge commits, which are left out by default. A merge commit whose subject is not a Conventional Commit is listed only when `include-unrecognised-commits` is set too. On the command line it is `--include-merge-commits`.
 - `display-sections`: how many sections (level 2 headings) to write, `"all"`, `"one"` or a number. On the command line it is `--releases`.
-- `[headings]`: a number for each group; a release lists its groups in that order.
+- `[headings]`: a number for each group. A release lists only the groups it names, in that order, so a group that is left out is not listed even when it has commits. Breaking Changes is the exception: it is listed first whenever there is a breaking commit.
 - the `[groups.<Name>]` tables: under Types and groups.
 
 ## Packages

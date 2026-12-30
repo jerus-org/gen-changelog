@@ -149,3 +149,54 @@ fn the_table_names_every_heading_a_default_run_can_publish() {
         "the table in the guide does not list the headings a default run publishes"
     );
 }
+
+/// The `[headings]` entry of the guide's list of configuration keys.
+fn headings_key(guide: &str) -> String {
+    guide
+        .lines()
+        .find(|line| line.starts_with("- `[headings]`"))
+        .expect("the guide lists the `[headings]` key")
+        .to_string()
+}
+
+#[test]
+fn a_headings_table_publishes_only_the_groups_it_names_in_its_order() {
+    let td = TempDir::new().unwrap();
+    let repo = Repository::init(td.path()).unwrap();
+    let tree = repo
+        .find_tree(repo.index().unwrap().write_tree().unwrap())
+        .unwrap();
+    commit_history(&repo, &tree, 60, &HISTORY);
+    let file = td.path().join("headings.toml");
+    fs::write(&file, "[headings]\nFixed = 1\nAdded = 2\n").unwrap();
+
+    let out = generate(
+        &td,
+        &["--next-version", "1.1.0", "-c", file.to_str().unwrap()],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8(out.stdout).unwrap();
+    let release = text
+        .split_once("\n## [1.1.0]")
+        .and_then(|(_, rest)| rest.split("\n## [1.0.0]").next())
+        .expect("a section for 1.1.0");
+    let headings: Vec<_> = release.lines().filter(|l| l.starts_with("### ")).collect();
+    assert_eq!(
+        headings,
+        ["### Fixed", "### Added"],
+        "the refactor commit has a group that the table does not name"
+    );
+}
+
+#[test]
+fn the_guide_says_that_the_headings_table_also_chooses_the_groups() {
+    let key = headings_key(&guide());
+    assert!(
+        key.contains("only the groups it names") && key.contains("in that order"),
+        "the guide does not say that `[headings]` limits the groups as well as ordering them: {key}"
+    );
+}
