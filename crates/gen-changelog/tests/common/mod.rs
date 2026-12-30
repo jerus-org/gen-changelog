@@ -121,3 +121,40 @@ pub fn with_list(text: &str, key: &str, list: &str) -> String {
 pub fn with_scopes(text: &str) -> String {
     with_list(text, "dependency-scopes", r#"["deps"]"#)
 }
+
+/// The text after the line that is `heading`, which must be a whole line
+/// outside a fenced code block. `name` is the document, for the message.
+pub fn after_heading<'a>(name: &str, doc: &'a str, heading: &str) -> &'a str {
+    let mut fenced = false;
+    let mut offset = 0;
+    for line in doc.split_inclusive('\n') {
+        offset += line.len();
+        if line.starts_with("```") {
+            fenced = !fenced;
+        } else if !fenced && line.trim_end() == heading {
+            return &doc[offset..];
+        }
+    }
+    panic!("{name} has no line `{heading}`");
+}
+
+/// The text from `heading` to the next heading of the same or a higher level.
+/// A line inside a fenced code block is never a heading.
+pub fn section<'a>(name: &str, doc: &'a str, heading: &str) -> &'a str {
+    let level = heading.chars().take_while(|c| *c == '#').count();
+    let rest = after_heading(name, doc, heading);
+    let mut fenced = false;
+    let mut offset = 0;
+    for line in rest.split_inclusive('\n') {
+        if line.starts_with("```") {
+            fenced = !fenced;
+        } else if !fenced {
+            let hashes = line.chars().take_while(|c| *c == '#').count();
+            if (1..=level).contains(&hashes) && line[hashes..].starts_with(' ') {
+                break;
+            }
+        }
+        offset += line.len();
+    }
+    &rest[..offset]
+}

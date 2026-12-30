@@ -44,7 +44,7 @@ crates/gen-changelog/
 │   ├── cmd/*.trycmd
 │   └── config_log.rs
 ├── benches/
-├── docs/                   # sources for the crate README and the crate-level docs
+├── docs/                   # the guide, the command reference, and the sources of the crate README and crate-level docs
 └── release.toml, release-hook.sh
 ```
 
