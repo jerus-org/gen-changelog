@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - docs-restructure the crate README(pr [#439])
 - docs-split the guide from the reference(pr [#442])
 - docs-say that [headings] also chooses groups(pr [#443])
+- docs-hide the library from the documentation(pr [#444])
 
 ### Fixed
 
@@ -958,6 +959,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#442]: https://github.com/jerus-org/gen-changelog/pull/442
 [#440]: https://github.com/jerus-org/gen-changelog/pull/440
 [#443]: https://github.com/jerus-org/gen-changelog/pull/443
+[#444]: https://github.com/jerus-org/gen-changelog/pull/444
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.3.1...HEAD
 [0.3.1]: https://github.com/jerus-org/gen-changelog/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jerus-org/gen-changelog/compare/v0.2.0...v0.3.0
