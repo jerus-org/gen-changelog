@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - docs-write the workspace README by hand(pr [#436])
 - docs-restructure the crate README(pr [#439])
+- docs-split the guide from the reference(pr [#442])
 
 ## [0.3.1] - 2026-12-27
 
@@ -949,6 +950,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#433]: https://github.com/jerus-org/gen-changelog/pull/433
 [#436]: https://github.com/jerus-org/gen-changelog/pull/436
 [#439]: https://github.com/jerus-org/gen-changelog/pull/439
+[#442]: https://github.com/jerus-org/gen-changelog/pull/442
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.3.1...HEAD
 [0.3.1]: https://github.com/jerus-org/gen-changelog/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jerus-org/gen-changelog/compare/v0.2.0...v0.3.0
