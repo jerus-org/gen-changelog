@@ -32,15 +32,17 @@ problem() {
 
 # The target of every link in a file: inline links and reference definitions.
 link_targets() {
+    local file="$1"
     {
-        grep -oE '\]\([^)[:space:]]+' "$1" | sed 's/^](//'
-        sed -n 's/^\[[^]]*\]:[[:space:]]*\([^[:space:]]*\).*$/\1/p' "$1"
+        grep -oE '\]\([^)[:space:]]+' "${file}" | sed 's/^](//'
+        sed -n 's/^\[[^]]*\]:[[:space:]]*\([^[:space:]]*\).*$/\1/p' "${file}"
     } | sort -u
 }
 
 # The anchors GitHub gives to the headings of a document: fenced code is not a
 # heading, and a repeated heading gets -1, -2, and so on.
 anchors() {
+    local file="$1"
     awk '
         /^```/ { fenced = !fenced; next }
         fenced || !/^#+ / { next }
@@ -52,7 +54,7 @@ anchors() {
             n = seen[slug]++
             print (n ? slug "-" n : slug)
         }
-    ' "$1"
+    ' "${file}"
 }
 
 # Links into this repository, counted in `repo_links`.
@@ -175,6 +177,7 @@ while IFS= read -r target; do
     [[ -z "${target}" ]] && continue
     case "${target}" in
         *://* | '#'* | mailto:*) continue ;;
+        *) ;;
     esac
     [[ -e "${root}/${target%%#*}" ]] ||
         problem "the workspace README links to ${target}, which does not exist"
