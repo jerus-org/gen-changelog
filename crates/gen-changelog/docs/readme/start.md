@@ -68,9 +68,13 @@ The entries are your commit messages, grouped and ordered, not rewritten. [Keep 
 
 ## Where next
 
-- [The guide](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/main.md): every command and option.
-- [Conventional commit support](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/main.md#conventional-commit-support): which types there are and where each is listed.
-- [The configuration file](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/main.md#configuration-file).
-- [Packages](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/main.md#packages): a change log for one crate of a workspace.
-- [Yanked releases](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/main.md#yanked-releases).
+- [The guide](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/guide.md): how the tool decides what to list, and how to change that.
+- [Which heading, and how to get it](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/guide.md#which-heading-and-how-to-get-it): what to write in a commit to have it listed under each heading.
+- [Commit conventions](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/guide.md#commit-conventions): which types there are and where each is listed.
+- [Gitmoji](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/guide.md#gitmoji): the optional prefix before the type.
+- [The configuration file](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/guide.md#configuration).
+- [Packages](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/guide.md#packages): a change log for one crate of a workspace.
+- [Yanked releases](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/guide.md#yanked-releases).
+- [The output and its limits](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/guide.md#the-output-and-its-limits).
+- [The command reference](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/docs/reference.md): every command and option.
 - [The change log of this crate](https://github.com/jerus-org/gen-changelog/blob/main/crates/gen-changelog/CHANGELOG.md).

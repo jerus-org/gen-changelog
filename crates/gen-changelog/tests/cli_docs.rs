@@ -1,4 +1,4 @@
-//! The CLI reference in `docs/main.md` (the guide the crate README links to) must match
+//! The command reference in `docs/reference.md` must match
 //! the binary: every documented example runs, the option tables list exactly
 //! the options `--help` lists, and the quoted top-level help is the real one.
 
@@ -16,6 +16,9 @@ use tempfile::TempDir;
 
 use lazy_regex::regex::Regex;
 
+mod common;
+use common::section;
+
 /// Usage synopses in the docs: they show a form, so there is nothing to run.
 const SYNOPSES: [&str; 3] = [
     "gen-changelog generate [OPTIONS]",
@@ -26,22 +29,13 @@ const SYNOPSES: [&str; 3] = [
 const BIN: &str = env!("CARGO_BIN_EXE_gen-changelog");
 
 fn docs() -> String {
-    fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/main.md"))
-        .expect("read docs/main.md")
+    fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/reference.md"))
+        .expect("read docs/reference.md")
 }
 
-/// The text from `heading` to the next heading of the same or a higher level.
-fn section<'a>(doc: &'a str, heading: &str) -> &'a str {
-    let start = doc
-        .find(heading)
-        .unwrap_or_else(|| panic!("docs/main.md has no `{heading}`"));
-    let level = heading.chars().take_while(|c| *c == '#').count();
-    let rest = &doc[start + heading.len()..];
-    let stop = Regex::new(&format!(r"(?m)^#{{1,{level}}} "))
-        .unwrap()
-        .find(rest)
-        .map_or(rest.len(), |m| m.start());
-    &rest[..stop]
+fn guide() -> String {
+    fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/guide.md"))
+        .expect("read docs/guide.md")
 }
 
 #[cfg(unix)]
@@ -71,7 +65,7 @@ fn run(args: &[&str], dir: &Path) -> Output {
 #[cfg(unix)]
 #[test]
 fn every_documented_example_runs() {
-    let doc = docs();
+    let doc = format!("{}\n{}", docs(), guide());
     let fence = Regex::new(r"(?s)```bash\n(.*?)```").unwrap();
     let bin_dir = Path::new(BIN).parent().unwrap().display().to_string();
     let path = format!("{bin_dir}:{}", std::env::var("PATH").unwrap());
@@ -135,40 +129,40 @@ fn helped_flags(command: &str) -> BTreeSet<String> {
 
 fn assert_table_matches_help(heading: &str, command: &str) {
     let doc = docs();
-    let documented = documented_flags(section(&doc, heading));
+    let documented = documented_flags(section("docs/reference.md", &doc, heading));
     let helped = helped_flags(command);
     let missing: Vec<_> = helped.difference(&documented).collect();
     let unknown: Vec<_> = documented.difference(&helped).collect();
     assert!(
         missing.is_empty() && unknown.is_empty(),
-        "`{command}` options differ from docs/main.md: not documented {missing:?}; documented but not in --help {unknown:?}"
+        "`{command}` options differ from docs/reference.md: not documented {missing:?}; documented but not in --help {unknown:?}"
     );
 }
 
 #[test]
 fn the_generate_options_table_matches_the_binary() {
-    assert_table_matches_help("#### `generate` - Generate Changelog", "generate");
+    assert_table_matches_help("## `generate` - Generate Changelog", "generate");
 }
 
 #[test]
 fn the_config_options_table_matches_the_binary() {
-    assert_table_matches_help("#### `config` - Configuration Management", "config");
+    assert_table_matches_help("## `config` - Configuration Management", "config");
 }
 
 #[test]
 fn the_quoted_top_level_help_is_the_real_help() {
     let doc = docs();
-    let overview = section(&doc, "### Overview");
+    let overview = section("docs/reference.md", &doc, "## The help text");
     let quoted = Regex::new(r"(?s)\n\n```\n(.*?)\n```")
         .unwrap()
         .captures(overview)
-        .expect("a quoted help block in the Overview")[1]
+        .expect("a quoted help block in the help text")[1]
         .trim()
         .to_string();
     let real = String::from_utf8(run(&["--help"], Path::new(".")).stdout).unwrap();
     assert_eq!(
         real.trim(),
         quoted,
-        "docs/main.md quotes an out-of-date --help"
+        "docs/reference.md quotes an out-of-date --help"
     );
 }

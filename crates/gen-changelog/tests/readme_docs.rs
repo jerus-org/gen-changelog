@@ -11,6 +11,9 @@ use gen_changelog::ChangeLogConfig;
 use lazy_regex::regex::Regex;
 use tempfile::TempDir;
 
+mod common;
+use common::after_heading;
+
 fn crate_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
@@ -20,24 +23,25 @@ fn read(relative: &str) -> String {
         .unwrap_or_else(|e| panic!("read {relative}: {e}"))
 }
 
-/// The first fenced `toml` block after the `### Configuration File` heading.
-fn sample_config(doc: &str) -> String {
-    let after = &doc[doc
-        .find("### Configuration File")
-        .expect("a Configuration File section")..];
+/// The first fenced `toml` block after `heading`.
+fn sample_config(name: &str, doc: &str, heading: &str) -> String {
+    let after = after_heading(name, doc, heading);
     Regex::new(r"(?s)```toml\n(.*?)```")
         .unwrap()
         .captures(after)
-        .expect("a toml block in the Configuration File section")[1]
+        .expect("a toml block after the heading")[1]
         .to_string()
 }
 
 #[test]
 fn the_sample_configuration_in_each_document_loads() {
-    for doc in ["docs/lib.md", "docs/main.md"] {
+    for (doc, heading) in [
+        ("docs/lib.md", "### Configuration File"),
+        ("docs/guide.md", "## Configuration"),
+    ] {
         let td = TempDir::new().unwrap();
         let file = td.path().join("gen-changelog.toml");
-        fs::write(&file, sample_config(&read(doc))).unwrap();
+        fs::write(&file, sample_config(doc, &read(doc), heading)).unwrap();
         if let Err(e) = ChangeLogConfig::from_file(file.to_str().unwrap()) {
             panic!("the sample configuration in {doc} does not load: {e}");
         }

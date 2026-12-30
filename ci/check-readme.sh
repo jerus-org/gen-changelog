@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks the two READMEs. Run from anywhere in the repository; prints every
+# Checks the two READMEs and the guide. Run from anywhere in the repository; prints every
 # problem and exits 1 if there is one.
 #
 # Both READMEs:
@@ -13,6 +13,10 @@
 #   - the committed file is the build of its sources, in the order that
 #     crates/gen-changelog/release-hook.sh lists them;
 #   - it has no relative link, which crates.io cannot follow.
+#
+# The guide and the command reference, which the crate README links to: a
+# relative link names a file that exists and, when it has a fragment, a heading
+# that exists.
 #
 # The workspace README, which is written by hand:
 #   - the crates table has a row, and a link to the README, for every member;
@@ -90,6 +94,32 @@ check_references() {
     done < <(grep -oE '\]\[[^]]+\]' "${file}" | sed 's/^\]\[//; s/\]$//' | tr '[:upper:]' '[:lower:]' | sort -u)
 }
 
+# A relative link of a document names a file that exists and, with a fragment,
+# a heading that exists in it. A link with a scheme is not checked here.
+check_doc_links() {
+    local file="$1" name="$2" target path fragment dest
+    while IFS= read -r target; do
+        [[ -z "${target}" ]] && continue
+        case "${target}" in
+            *://* | mailto:*) continue ;;
+            *) ;;
+        esac
+        path="${target%%#*}"
+        fragment=""
+        [[ "${target}" == *'#'* ]] && fragment="${target#*#}"
+        if [[ -z "${path}" ]]; then
+            dest="${file}"
+        else
+            dest="$(dirname "${file}")/${path}"
+        fi
+        if [[ ! -e "${dest}" ]]; then
+            problem "${name} links to ${target}, which is not there"
+        elif [[ -n "${fragment}" ]] && ! anchors "${dest}" | grep -qxF -- "${fragment}"; then
+            problem "${name}: ${target} has no heading for #${fragment}"
+        fi
+    done <<<"$(link_targets "${file}")"
+}
+
 rust_version="$(sed -n 's/^rust-version = "\([0-9.]*\)"$/\1/p' "${root}/Cargo.toml")"
 check_badge() {
     local file="$1" name="$2"
@@ -142,6 +172,11 @@ if [[ ${crate_links} -lt 3 ]]; then
 fi
 check_references "${readme}" "crate README"
 check_badge "${readme}" "crate README"
+
+# --- The guide ---------------------------------------------------------------
+
+check_doc_links "${crate}/docs/guide.md" "the guide"
+check_doc_links "${crate}/docs/reference.md" "the command reference"
 
 # --- The workspace README ----------------------------------------------------
 
@@ -205,6 +240,7 @@ check_badge "${workspace_readme}" "workspace README"
 
 if [[ ${failed} -eq 0 ]]; then
     echo "crate README: built from its sources, ${crate_links} links into the repository resolve, no relative links, badge names Rust ${rust_version}"
+    echo "guide and command reference: every relative link and heading resolves"
     echo "workspace README: every crate listed, ${workspace_links} links into the repository resolve, links name this repository, badge names Rust ${rust_version}"
 fi
 exit "${failed}"
