@@ -77,6 +77,7 @@ Run the CLI integration tests (trycmd):
 - `main.rs` is a small clap entrypoint:
   - Parses `generate` and `config` subcommands.
   - Sets up logging via `clap_verbosity_flag` + `env_logger`.
+- The doc comments of the options in `generate_cli.rs` and `config_cli.rs` are the source of the option text in `--help` and in the tables of `docs/reference.md`; see `CLAUDE.md`.
 - `generate_cli.rs`:
   - Opens a git repo via `git2::Repository`.
   - Optionally constrains output to a single workspace package via `--package` by using `gen_changelog::RustPackages`.

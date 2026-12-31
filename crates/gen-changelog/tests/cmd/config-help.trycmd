@@ -1,0 +1,31 @@
+```console
+$ gen-changelog config --help
+Configuration management
+
+Usage: gen-changelog config [OPTIONS]
+
+Options:
+  -s, --save         Save the configuration to a file
+  -v, --verbose...   Increase logging verbosity
+  -f, --file <FILE>  Name of the configuration file [default: gen-changelog.toml]
+  -q, --quiet...     Decrease logging verbosity
+  -p, --show         Print the configuration
+  -h, --help         Print help
+
+```
+
+```console
+$ gen-changelog config -h
+Configuration management
+
+Usage: gen-changelog config [OPTIONS]
+
+Options:
+  -s, --save         Save the configuration to a file
+  -v, --verbose...   Increase logging verbosity
+  -f, --file <FILE>  Name of the configuration file [default: gen-changelog.toml]
+  -q, --quiet...     Decrease logging verbosity
+  -p, --show         Print the configuration
+  -h, --help         Print help
+
+```

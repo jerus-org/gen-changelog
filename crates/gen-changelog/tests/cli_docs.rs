@@ -1,9 +1,10 @@
 //! The command reference in `docs/reference.md` must match
-//! the binary: every documented example runs, the option tables list exactly
-//! the options `--help` lists, and the quoted top-level help is the real one.
+//! the binary: every documented example runs, the option tables give each option's
+//! flags, summary and default as `--help` does, and the quoted top-level help is
+//! the real one.
 
 use std::{
-    collections::BTreeSet,
+    collections::BTreeMap,
     fs,
     path::Path,
     process::{Command, Output},
@@ -96,46 +97,153 @@ fn every_documented_example_runs() {
     assert!(ran >= 6, "found only {ran} examples to run");
 }
 
-/// The options in the first column of the table in `text`, each as its short
-/// flag (if any) and long flag, for example `-r --releases` or `--name`.
-fn documented_flags(text: &str) -> BTreeSet<String> {
-    let flag = Regex::new(r"(?:^|[\s,`])(--?[A-Za-z][\w-]*)").unwrap();
-    text.lines()
-        .filter(|l| l.starts_with("| `"))
-        .map(|l| {
-            let first = l.split('|').nth(1).unwrap_or("");
-            flag.captures_iter(first)
-                .map(|c| c[1].to_string())
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .collect()
+/// An option as the help or the table gives it. The help is the source: the
+/// table copies its flags, its placeholder, its summary and its default.
+#[derive(Debug, PartialEq)]
+struct OptionDoc {
+    /// The flags and the placeholder, as in `-n, --next-version <NEXT_VERSION>`.
+    flags: String,
+    /// The first paragraph of the help, without a default.
+    summary: String,
+    /// What the help gives as the default; `-` when it gives none.
+    default: String,
+}
+
+/// The long flag of `flags`, which names the option.
+fn long_flag(flags: &str) -> String {
+    Regex::new(r"--[\w-]+")
+        .unwrap()
+        .find(flags)
+        .unwrap_or_else(|| panic!("no long flag in `{flags}`"))
+        .as_str()
+        .to_string()
 }
 
 /// The options `--help` lists, less the global `--help`, `--verbose` and
-/// `--quiet`, in the same form as `documented_flags`.
-fn helped_flags(command: &str) -> BTreeSet<String> {
+/// `--quiet`. A default is either clap's `[default: x]` or, in the summary,
+/// `(default: x)` or `(default: x, and more words)`.
+fn helped_options(command: &str) -> BTreeMap<String, OptionDoc> {
     let help = String::from_utf8(run(&[command, "--help"], Path::new(".")).stdout).unwrap();
-    let flag = Regex::new(r"(?m)^\s+(?:(-\w), )?(--[\w-]+)").unwrap();
+    let start =
+        Regex::new(r"^  (?:(-\w), |    )(--[\w-]+)((?: <[A-Z_]+>)?)(?:\.\.\.)?(?:\s{2,}(.*))?$")
+            .unwrap();
+    let bracket = Regex::new(r"^(.*?)\s*\[default: ([^\]]*)\]$").unwrap();
+    let paren = Regex::new(r"\s*\(default: ([^,)]*)[^)]*\)").unwrap();
     let general = ["--help", "--verbose", "--quiet"];
-    flag.captures_iter(&help)
-        .filter(|c| !general.contains(&&c[2]))
-        .map(|c| match c.get(1) {
-            Some(short) => format!("{} {}", short.as_str(), &c[2]),
-            None => c[2].to_string(),
+
+    let mut blocks: Vec<(String, String, Vec<String>)> = Vec::new();
+    let mut in_options = false;
+    for line in help.lines() {
+        if line == "Options:" {
+            in_options = true;
+        } else if in_options {
+            if let Some(c) = start.captures(line) {
+                let short = c
+                    .get(1)
+                    .map_or(String::new(), |m| format!("{}, ", m.as_str()));
+                let flags = format!("{short}{}{}", &c[2], &c[3]);
+                let text = c.get(4).map(|m| vec![m.as_str().to_string()]);
+                blocks.push((flags, c[2].to_string(), text.unwrap_or_default()));
+            } else if let Some(block) = blocks.last_mut() {
+                block.2.push(line.trim().to_string());
+            }
+        }
+    }
+
+    let mut options = BTreeMap::new();
+    for (flags, long, lines) in blocks {
+        if general.contains(&long.as_str()) {
+            continue;
+        }
+        let paragraphs: Vec<String> = lines
+            .split(|l| l.is_empty())
+            .filter(|p| !p.is_empty())
+            .map(|p| p.join(" "))
+            .collect();
+        let mut summary = paragraphs.first().cloned().unwrap_or_default();
+        let mut defaults: Vec<String> = Vec::new();
+        if let Some(c) = bracket.captures(&summary.clone()) {
+            defaults.push(c[2].to_string());
+            summary = c[1].to_string();
+        }
+        for p in &paragraphs[1.min(paragraphs.len())..] {
+            if let Some(d) = p
+                .strip_prefix("[default: ")
+                .and_then(|d| d.strip_suffix(']'))
+            {
+                defaults.push(d.to_string());
+            }
+        }
+        if let Some(c) = paren.captures(&summary.clone()) {
+            defaults.push(c[1].trim().to_string());
+            summary = paren.replace(&summary, "").to_string();
+        }
+        assert!(
+            defaults.len() <= 1,
+            "`{long}` states its default twice: {defaults:?}"
+        );
+        options.insert(
+            long,
+            OptionDoc {
+                flags,
+                summary,
+                default: defaults.pop().unwrap_or_else(|| "-".to_string()),
+            },
+        );
+    }
+    options
+}
+
+/// The rows of an options table, keyed by long flag. The cells are the flags,
+/// the description and the default, with the backticks round the flags and the
+/// default taken off.
+fn documented_options(text: &str) -> BTreeMap<String, OptionDoc> {
+    text.lines()
+        .filter(|l| l.starts_with("| `"))
+        .map(|l| {
+            let cells: Vec<&str> = l
+                .trim()
+                .trim_matches('|')
+                .split('|')
+                .map(str::trim)
+                .collect();
+            assert_eq!(3, cells.len(), "a table row has three cells: {l}");
+            let flags = cells[0].trim_matches('`').to_string();
+            (
+                long_flag(&flags),
+                OptionDoc {
+                    flags,
+                    summary: cells[1].to_string(),
+                    default: cells[2].replace('`', ""),
+                },
+            )
         })
         .collect()
 }
 
 fn assert_table_matches_help(heading: &str, command: &str) {
     let doc = docs();
-    let documented = documented_flags(section("docs/reference.md", &doc, heading));
-    let helped = helped_flags(command);
-    let missing: Vec<_> = helped.difference(&documented).collect();
-    let unknown: Vec<_> = documented.difference(&helped).collect();
+    let documented = documented_options(section("docs/reference.md", &doc, heading));
+    let helped = helped_options(command);
+    let mut problems = Vec::new();
+    for (long, help) in &helped {
+        match documented.get(long) {
+            None => problems.push(format!("{long} is not in the table")),
+            Some(row) if row != help => {
+                problems.push(format!(
+                    "{long}: the table has {row:?}, the help gives {help:?}"
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+    for long in documented.keys().filter(|l| !helped.contains_key(*l)) {
+        problems.push(format!("{long} is in the table but not in --help"));
+    }
     assert!(
-        missing.is_empty() && unknown.is_empty(),
-        "`{command}` options differ from docs/reference.md: not documented {missing:?}; documented but not in --help {unknown:?}"
+        problems.is_empty(),
+        "`{command}` options differ from docs/reference.md:\n{}",
+        problems.join("\n")
     );
 }
 

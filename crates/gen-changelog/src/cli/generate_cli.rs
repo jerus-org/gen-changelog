@@ -22,7 +22,7 @@ pub(crate) struct GenerateCli {
     /// The next version number for unreleased changes
     #[arg(short, long, value_parser = parse_next_version)]
     next_version: Option<String>,
-    /// The number of level 2 headings (releases) to show in the changelog
+    /// The number of level 2 headings (releases) to show in the change log (default: all)
     #[arg(short, long)]
     releases: Option<u8>,
     /// Path to a configuration file
@@ -31,45 +31,48 @@ pub(crate) struct GenerateCli {
     /// Path to the repository
     #[arg(long, default_value = ".")]
     repository_dir: String,
-    /// display summary of commits
+    /// Add a line to each release that counts the commits listed under each heading
     #[arg(short, long)]
     display_summaries: bool,
-    /// add commit groups
+    /// Add a commit group by name; repeat for each group
     #[arg(long)]
     add_groups: Vec<String>,
-    /// remove commit groups
+    /// Remove a commit group by name; repeat for each group
     #[arg(long)]
     remove_groups: Vec<String>,
-    /// generate the change log for a specific package
+    /// Generate the change log for one package of a workspace
     #[arg(short, long)]
     package: Option<String>,
-    /// do not save the changelog
+    /// Do not write the change log file
     #[arg(short = 'S', long)]
     no_save: bool,
-    /// print the changelog to standard output
+    /// Print the change log to standard output
     #[arg(short, long)]
     show: bool,
-    /// name for changelog file
+    /// Name of the change log file
     #[arg(long, default_value = DEFAULT_CHANGELOG_FILENAME)]
     name: String,
-    /// include merge commits in the changelog
+    /// Include merge commits in the change log
     #[arg(long)]
     include_merge_commits: bool,
-    /// list commits with an unrecognised type, and commits that are not
+    /// List commits with an unrecognised type, and commits that are not
     /// conventional commits, under Miscellaneous
     #[arg(long)]
     include_unrecognised_commits: bool,
-    /// what an entry shows of the `type(scope):` prefix of its commit; Breaking
-    /// Changes and Miscellaneous always keep the full subject (default: full, or the value of
-    /// `entry-prefix` in the configuration file)
+    /// What an entry shows of the `type(scope):` prefix of its commit: `full`,
+    /// `scope` or `none` (default: full)
+    ///
+    /// Breaking Changes and Miscellaneous always keep the full subject. When the
+    /// option is not given, the value of `entry-prefix` in the configuration
+    /// file is used, and `full` when there is none.
     #[arg(long, value_enum)]
     entry_prefix: Option<EntryPrefixArg>,
-    /// with a package, write the releases before its own tags even when no
-    /// commit relates to the package
+    /// With a package, write the releases before its own tags even if no
+    /// commit relates to it
     #[arg(long)]
     keep_earlier_releases: bool,
-    /// path to a file listing the yanked versions (default: yanked.toml in
-    /// the current directory, if there is one)
+    /// Path to a file listing the yanked versions (default: yanked.toml, read when
+    /// it is in the current directory)
     #[arg(long)]
     yanked_file: Option<String>,
 }

@@ -8,7 +8,7 @@ pub(crate) struct ConfigCli {
     /// Save the configuration to a file
     #[arg(short, long)]
     save: bool,
-    /// Name of file for configuration
+    /// Name of the configuration file
     #[arg(short, long, default_value = DEFAULT_CONFIG_FILE)]
     file: String,
     /// Print the configuration
