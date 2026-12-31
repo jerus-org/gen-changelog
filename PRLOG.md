@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - deps: lock file maintenance(pr [#440])
+- deps: update rust crate uuid to 1.30.1(pr [#447])
 
 ## [0.3.1] - 2026-12-27
 
@@ -960,6 +961,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#440]: https://github.com/jerus-org/gen-changelog/pull/440
 [#443]: https://github.com/jerus-org/gen-changelog/pull/443
 [#444]: https://github.com/jerus-org/gen-changelog/pull/444
+[#447]: https://github.com/jerus-org/gen-changelog/pull/447
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.3.1...HEAD
 [0.3.1]: https://github.com/jerus-org/gen-changelog/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jerus-org/gen-changelog/compare/v0.2.0...v0.3.0
