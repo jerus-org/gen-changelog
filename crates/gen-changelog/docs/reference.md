@@ -12,24 +12,24 @@ gen-changelog generate [OPTIONS]
 
 ### Options
 
-| Option                              | Description                                                                                                | Default                 |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------- |
-| `-n, --next-version <NEXT_VERSION>` | Version number for unreleased changes                                                                      | -                       |
-| `-r, --releases <RELEASES>`         | Number of releases (level 2 headings) to include                                                           | All                     |
-| `-c, --config-file <CONFIG_FILE>`   | Path to a configuration file                                                                               | -                       |
-| `--repository-dir <REPOSITORY_DIR>` | Path to the git repository                                                                                 | `.` (current directory) |
-| `-d, --display-summaries`           | Show commit summaries in output                                                                            | -                       |
-| `--add-groups <ADD_GROUPS>`         | Include an additional commit group by name; repeat for each group                                          | -                       |
-| `--remove-groups <REMOVE_GROUPS>`   | Exclude a commit group by name; repeat for each group                                                      | -                       |
-| `-p, --package <PACKAGE>`           | Generate the change log for one package of a workspace                                                     | -                       |
-| `-S, --no-save`                     | Do not write the change log file                                                                           | -                       |
-| `-s, --show`                        | Print the change log to standard output                                                                    | -                       |
-| `--name <NAME>`                     | Name of the change log file                                                                                | `CHANGELOG.md`          |
-| `--include-merge-commits`           | Include merge commits in the change log                                                                    | -                       |
-| `--include-unrecognised-commits`    | List commits with an unrecognised type, and commits that are not conventional commits, under Miscellaneous | -                       |
-| `--entry-prefix <ENTRY_PREFIX>`     | What an entry shows of the `type(scope):` prefix: `full`, `scope` or `none`                                | `full`                  |
-| `--keep-earlier-releases`           | With a package, write the releases before its own tags even if no commit relates to it                     | -                       |
-| `--yanked-file <YANKED_FILE>`       | List of yanked versions to mark in the change log; `yanked.toml` is read when it is there                  | `yanked.toml`           |
+| Option                              | Description                                                                                                | Default        |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------- |
+| `-n, --next-version <NEXT_VERSION>` | The next version number for unreleased changes                                                             | -              |
+| `-r, --releases <RELEASES>`         | The number of level 2 headings (releases) to show in the change log                                        | `all`          |
+| `-c, --config-file <CONFIG_FILE>`   | Path to a configuration file                                                                               | -              |
+| `--repository-dir <REPOSITORY_DIR>` | Path to the repository                                                                                     | `.`            |
+| `-d, --display-summaries`           | Add a line to each release that counts the commits listed under each heading                               | -              |
+| `--add-groups <ADD_GROUPS>`         | Add a commit group by name; repeat for each group                                                          | -              |
+| `--remove-groups <REMOVE_GROUPS>`   | Remove a commit group by name; repeat for each group                                                       | -              |
+| `-p, --package <PACKAGE>`           | Generate the change log for one package of a workspace                                                     | -              |
+| `-S, --no-save`                     | Do not write the change log file                                                                           | -              |
+| `-s, --show`                        | Print the change log to standard output                                                                    | -              |
+| `--name <NAME>`                     | Name of the change log file                                                                                | `CHANGELOG.md` |
+| `--include-merge-commits`           | Include merge commits in the change log                                                                    | -              |
+| `--include-unrecognised-commits`    | List commits with an unrecognised type, and commits that are not conventional commits, under Miscellaneous | -              |
+| `--entry-prefix <ENTRY_PREFIX>`     | What an entry shows of the `type(scope):` prefix of its commit: `full`, `scope` or `none`                  | `full`         |
+| `--keep-earlier-releases`           | With a package, write the releases before its own tags even if no commit relates to it                     | -              |
+| `--yanked-file <YANKED_FILE>`       | Path to a file listing the yanked versions                                                                 | `yanked.toml`  |
 
 The next version is a semantic version without a prefix, such as `1.2.3` or `1.3.0-rc.1`; any other value is rejected with an error and nothing is written. When the next version is not greater than the latest release in the change log, the change log is still generated and a warning is printed.
 
@@ -60,11 +60,11 @@ gen-changelog config [OPTIONS]
 
 ### Options
 
-| Option              | Description                        | Default              |
-| ------------------- | ---------------------------------- | -------------------- |
-| `-s, --save`        | Save current configuration to file | -                    |
-| `-f, --file <FILE>` | Configuration file name            | `gen-changelog.toml` |
-| `-p, --show`        | Display current configuration      | -                    |
+| Option              | Description                      | Default              |
+| ------------------- | -------------------------------- | -------------------- |
+| `-s, --save`        | Save the configuration to a file | -                    |
+| `-f, --file <FILE>` | Name of the configuration file   | `gen-changelog.toml` |
+| `-p, --show`        | Print the configuration          | -                    |
 
 ### Examples
 

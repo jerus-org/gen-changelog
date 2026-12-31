@@ -88,6 +88,13 @@ diff. Run `just fmt` first and revert format drift onto unrelated files.
   `min-rust-version` pipeline parameter in `.circleci/config.yml`.
 - Tag prefix: crate `gen-changelog-v<VERSION>`. The workspace release uses the
   root `release.toml`, which does not consolidate commits.
+- The clap doc comments in `src/cli/` are the only wording of the options. The
+  first paragraph of a comment is the summary, and a default is written as
+  `(default: x)` in it when clap does not know it. The options tables of
+  `docs/reference.md` copy the flags, the summary and the default, and
+  `tests/cli_docs.rs` checks them. `tests/cmd/*-help.trycmd` snapshot the help:
+  after a change, run `TRYCMD=overwrite cargo test -p gen-changelog --test
+  cli_tests` and review the diff.
 - The library is internal to the command and has no stability promise: its
   exports are `#[doc(hidden)]`, and `ci/check-readme.sh` fails if the library
   documents more than its front page. Keep a new export hidden.

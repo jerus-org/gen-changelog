@@ -1,0 +1,124 @@
+```console
+$ gen-changelog generate --help
+Generate Changelog
+
+Usage: gen-changelog generate [OPTIONS]
+
+Options:
+  -n, --next-version <NEXT_VERSION>
+          The next version number for unreleased changes
+
+  -v, --verbose...
+          Increase logging verbosity
+
+  -q, --quiet...
+          Decrease logging verbosity
+
+  -r, --releases <RELEASES>
+          The number of level 2 headings (releases) to show in the change log (default: all)
+
+  -c, --config-file <CONFIG_FILE>
+          Path to a configuration file
+
+      --repository-dir <REPOSITORY_DIR>
+          Path to the repository
+          
+          [default: .]
+
+  -d, --display-summaries
+          Add a line to each release that counts the commits listed under each heading
+
+      --add-groups <ADD_GROUPS>
+          Add a commit group by name; repeat for each group
+
+      --remove-groups <REMOVE_GROUPS>
+          Remove a commit group by name; repeat for each group
+
+  -p, --package <PACKAGE>
+          Generate the change log for one package of a workspace
+
+  -S, --no-save
+          Do not write the change log file
+
+  -s, --show
+          Print the change log to standard output
+
+      --name <NAME>
+          Name of the change log file
+          
+          [default: CHANGELOG.md]
+
+      --include-merge-commits
+          Include merge commits in the change log
+
+      --include-unrecognised-commits
+          List commits with an unrecognised type, and commits that are not conventional commits, under Miscellaneous
+
+      --entry-prefix <ENTRY_PREFIX>
+          What an entry shows of the `type(scope):` prefix of its commit: `full`, `scope` or `none` (default: full)
+          
+          Breaking Changes and Miscellaneous always keep the full subject. When the option is not given, the value of `entry-prefix` in the configuration file is used, and `full` when there is none.
+
+          Possible values:
+          - full:  the subject as written: `fix(cli): add a flag`
+          - scope: the scope without the type: `cli: add a flag`
+          - none:  the description only: `add a flag`
+
+      --keep-earlier-releases
+          With a package, write the releases before its own tags even if no commit relates to it
+
+      --yanked-file <YANKED_FILE>
+          Path to a file listing the yanked versions (default: yanked.toml, read when it is in the current directory)
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+```
+
+```console
+$ gen-changelog generate -h
+Generate Changelog
+
+Usage: gen-changelog generate [OPTIONS]
+
+Options:
+  -n, --next-version <NEXT_VERSION>
+          The next version number for unreleased changes
+  -v, --verbose...
+          Increase logging verbosity
+  -q, --quiet...
+          Decrease logging verbosity
+  -r, --releases <RELEASES>
+          The number of level 2 headings (releases) to show in the change log (default: all)
+  -c, --config-file <CONFIG_FILE>
+          Path to a configuration file
+      --repository-dir <REPOSITORY_DIR>
+          Path to the repository [default: .]
+  -d, --display-summaries
+          Add a line to each release that counts the commits listed under each heading
+      --add-groups <ADD_GROUPS>
+          Add a commit group by name; repeat for each group
+      --remove-groups <REMOVE_GROUPS>
+          Remove a commit group by name; repeat for each group
+  -p, --package <PACKAGE>
+          Generate the change log for one package of a workspace
+  -S, --no-save
+          Do not write the change log file
+  -s, --show
+          Print the change log to standard output
+      --name <NAME>
+          Name of the change log file [default: CHANGELOG.md]
+      --include-merge-commits
+          Include merge commits in the change log
+      --include-unrecognised-commits
+          List commits with an unrecognised type, and commits that are not conventional commits, under Miscellaneous
+      --entry-prefix <ENTRY_PREFIX>
+          What an entry shows of the `type(scope):` prefix of its commit: `full`, `scope` or `none` (default: full) [possible values: full, scope, none]
+      --keep-earlier-releases
+          With a package, write the releases before its own tags even if no commit relates to it
+      --yanked-file <YANKED_FILE>
+          Path to a file listing the yanked versions (default: yanked.toml, read when it is in the current directory)
+  -h, --help
+          Print help (see more with '--help')
+
+```
