@@ -125,7 +125,7 @@ fn long_flag(flags: &str) -> String {
 fn helped_options(command: &str) -> BTreeMap<String, OptionDoc> {
     let help = String::from_utf8(run(&[command, "--help"], Path::new(".")).stdout).unwrap();
     let start =
-        Regex::new(r"^  (?:(-\w), |    )(--[\w-]+)((?: <[A-Z_]+>)?)(?:\.\.\.)?(?:\s{2,}(.*))?$")
+        Regex::new(r"^ {2}(?:(-\w), | {4})(--[\w-]+)((?: <[A-Z_]+>)?)(?:\.\.\.)?(?:\s{2,}(.*))?$")
             .unwrap();
     let bracket = Regex::new(r"^(.*?)\s*\[default: ([^\]]*)\]$").unwrap();
     let paren = Regex::new(r"\s*\(default: ([^,)]*)[^)]*\)").unwrap();
@@ -156,7 +156,7 @@ fn helped_options(command: &str) -> BTreeMap<String, OptionDoc> {
             continue;
         }
         let paragraphs: Vec<String> = lines
-            .split(|l| l.is_empty())
+            .split(String::is_empty)
             .filter(|p| !p.is_empty())
             .map(|p| p.join(" "))
             .collect();
