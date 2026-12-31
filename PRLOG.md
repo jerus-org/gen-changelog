@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - docs-split the guide from the reference(pr [#442])
 - docs-say that [headings] also chooses groups(pr [#443])
 - docs-hide the library from the documentation(pr [#444])
+- docs-make the clap text the source of option help(pr [#449])
 
 ### Fixed
 
@@ -966,6 +967,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#447]: https://github.com/jerus-org/gen-changelog/pull/447
 [#445]: https://github.com/jerus-org/gen-changelog/pull/445
 [#446]: https://github.com/jerus-org/gen-changelog/pull/446
+[#449]: https://github.com/jerus-org/gen-changelog/pull/449
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.3.1...HEAD
 [0.3.1]: https://github.com/jerus-org/gen-changelog/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jerus-org/gen-changelog/compare/v0.2.0...v0.3.0
