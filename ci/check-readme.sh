@@ -18,6 +18,10 @@
 # relative link names a file that exists and, when it has a fragment, a heading
 # that exists.
 #
+# The documents of the crate, under docs/: only the files the checks below and
+# the tests know. A document nothing checks goes stale unseen, as a copy of the
+# command reference did, so a new one is added to the list here with its check.
+#
 # The library, which is internal to the command and has no documented API:
 #   - building its documentation leaves nothing but the front page, so docs.rs
 #     shows no item or module;
@@ -126,6 +130,27 @@ check_doc_links() {
     done <<<"$(link_targets "${file}")"
 }
 
+# The documents under docs/ are the ones that are checked: the guide and the
+# command reference, the front page of the library, and the sources of the crate
+# README, which the release hook lists. Only files in the repository count, so a
+# backup or a .DS_Store on a contributor's machine does not fail the script.
+check_docs_files() {
+    local known=" guide.md lib.md reference.md " source file name
+    for source in "${sources[@]}"; do
+        known="${known}${source#docs/} "
+    done
+    while IFS= read -r file; do
+        name="${file#crates/gen-changelog/docs/}"
+        case "${known}" in
+            *" ${name} "*) ;;
+            *) problem "docs/${name} is a document that no check covers: check it and add it to check_docs_files, or remove it" ;;
+        esac
+    done < <(git -C "${root}" ls-files -- crates/gen-changelog/docs | sort)
+    for name in ${known}; do
+        [[ -f "${crate}/docs/${name}" ]] || problem "docs/${name} is listed in check_docs_files or the release hook but is not there"
+    done
+}
+
 # The documentation of the library is its front page and nothing else: any other
 # file is the page of an item or of a module.
 check_library_hidden() {
@@ -209,6 +234,10 @@ check_badge "${readme}" "crate README"
 check_doc_links "${crate}/docs/guide.md" "the guide"
 check_doc_links "${crate}/docs/reference.md" "the command reference"
 
+# --- The documents -----------------------------------------------------------
+
+check_docs_files
+
 # --- The library -------------------------------------------------------------
 
 check_library_hidden
@@ -277,6 +306,7 @@ check_badge "${workspace_readme}" "workspace README"
 if [[ ${failed} -eq 0 ]]; then
     echo "crate README: built from its sources, ${crate_links} links into the repository resolve, no relative links, badge names Rust ${rust_version}"
     echo "guide and command reference: every relative link and heading resolves"
+    echo "documents: docs/ holds only the documents that are checked"
     echo "library: its documentation is the front page only, and its links resolve"
     echo "workspace README: every crate listed, ${workspace_links} links into the repository resolve, links name this repository, badge names Rust ${rust_version}"
 fi
