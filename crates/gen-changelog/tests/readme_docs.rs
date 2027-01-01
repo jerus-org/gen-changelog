@@ -57,8 +57,6 @@ fn documents() -> Vec<PathBuf> {
     }
     let mut out = Vec::new();
     walk(&crate_dir().join("docs"), &mut out);
-    // `docs/pdf` is a separate, unreferenced rendering (#374).
-    out.retain(|p| !p.starts_with(crate_dir().join("docs/pdf")));
     out
 }
 
