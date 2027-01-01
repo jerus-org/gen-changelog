@@ -1,4 +1,4 @@
-//! The documents the README and the guide are built from must stay true: the
+//! The README and the guide must stay true: the
 //! sample configuration loads, and a quoted version is kept current by the
 //! release.
 
@@ -57,12 +57,13 @@ fn documents() -> Vec<PathBuf> {
     }
     let mut out = Vec::new();
     walk(&crate_dir().join("docs"), &mut out);
+    out.push(crate_dir().join("README.md"));
     out
 }
 
 /// A document that quotes the crate's version is rewritten by the release only
-/// if `release.toml` names it. The generated `README.md` does not count: the
-/// release hook rebuilds it from the documents after the replacements run.
+/// if `release.toml` names it. The crate `README.md` counts too: nothing
+/// rebuilds it.
 #[test]
 fn every_document_that_quotes_the_version_is_updated_by_the_release() {
     let release: toml::Table = toml::from_str(&read("release.toml")).expect("parse release.toml");

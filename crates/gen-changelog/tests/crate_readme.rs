@@ -1,5 +1,5 @@
 //! The quick start of the crate README shows what the tool does, so these
-//! checks run the tool. The README's own build, links and badge are checked by
+//! checks run the tool. The README's links and badge are checked by
 //! `ci/check-readme.sh`, which needs no Rust.
 
 use std::{fs, path::Path};
@@ -20,6 +20,12 @@ fn read(relative: &str) -> String {
         .unwrap_or_else(|e| panic!("read {relative}: {e}"))
 }
 
+/// The quick start section of the README, so an example elsewhere in the README
+/// is not taken for the sample.
+fn quick_start() -> String {
+    common::section("README.md", &read("README.md"), "## Quick start").to_string()
+}
+
 /// The commits of the quick start, oldest first, with the tags on them.
 const HISTORY: [(&str, &[&str]); 7] = [
     ("feat: add the export command", &["v1.2.0"]),
@@ -37,12 +43,12 @@ const HISTORY: [(&str, &[&str]); 7] = [
 /// The quick start lists the commits it shows the output for.
 #[test]
 fn the_quick_start_lists_the_commits_the_sample_is_for() {
-    let start = read("docs/readme/start.md");
+    let readme = quick_start();
     for (message, _) in HISTORY {
         let subject = message.lines().next().unwrap();
         assert!(
-            start.lines().any(|line| line == subject),
-            "docs/readme/start.md does not list the commit `{subject}`"
+            readme.lines().any(|line| line == subject),
+            "the quick start does not list the commit `{subject}`"
         );
     }
 }
@@ -80,16 +86,16 @@ fn the_sample_output_is_what_the_tool_writes() {
         .trim()
         .to_string();
 
-    let start = read("docs/readme/start.md");
+    let readme = quick_start();
     let sample = Regex::new(r"(?s)```markdown\n(.*?)```")
         .unwrap()
-        .captures(&start)
+        .captures(&readme)
         .expect("a markdown sample in the quick start")[1]
         .trim()
         .to_string();
     assert_eq!(
         release, sample,
-        "the sample in docs/readme/start.md is not what the tool writes"
+        "the sample in the quick start of README.md is not what the tool writes"
     );
 }
 
@@ -100,7 +106,7 @@ fn the_sample_output_is_what_the_tool_writes() {
 fn the_quick_start_commands_run() {
     use std::process::Command;
 
-    let start = read("docs/readme/start.md");
+    let readme = quick_start();
     let fence = Regex::new(r"(?s)```bash\n(.*?)```").unwrap();
     let bin_dir = Path::new(env!("CARGO_BIN_EXE_gen-changelog"))
         .parent()
@@ -110,7 +116,7 @@ fn the_quick_start_commands_run() {
     let path = format!("{bin_dir}:{}", std::env::var("PATH").unwrap());
 
     let mut ran = 0;
-    for block in fence.captures_iter(&start) {
+    for block in fence.captures_iter(&readme) {
         for line in block[1].lines().filter(|l| l.starts_with("gen-changelog ")) {
             let td = common::repo_with_messages(&["feat: first"]);
             let out = Command::new("bash")

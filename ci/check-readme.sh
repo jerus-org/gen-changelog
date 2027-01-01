@@ -8,10 +8,7 @@
 #   - a reference link has a definition;
 #   - the Rust badge names the rust-version of the workspace manifest.
 #
-# The crate README, which crates.io shows and which is built from files under
-# docs/readme/:
-#   - the committed file is the build of its sources, in the order that
-#     crates/gen-changelog/release-hook.sh lists them;
+# The crate README, which crates.io shows and which is written by hand:
 #   - it has no relative link, which crates.io cannot follow.
 #
 # The guide and the command reference, which the crate README links to: a
@@ -131,14 +128,11 @@ check_doc_links() {
 }
 
 # The documents under docs/ are the ones that are checked: the guide and the
-# command reference, the front page of the library, and the sources of the crate
-# README, which the release hook lists. Only files in the repository count, so a
-# backup or a .DS_Store on a contributor's machine does not fail the script.
+# command reference and the front page of the library. Only files in the
+# repository count, so a backup or a .DS_Store on a contributor's machine does
+# not fail the script.
 check_docs_files() {
-    local known=" guide.md lib.md reference.md " source file name
-    for source in "${sources[@]}"; do
-        known="${known}${source#docs/} "
-    done
+    local known=" guide.md lib.md reference.md " file name
     while IFS= read -r file; do
         name="${file#crates/gen-changelog/docs/}"
         case "${known}" in
@@ -147,7 +141,7 @@ check_docs_files() {
         esac
     done < <(git -C "${root}" ls-files -- crates/gen-changelog/docs | sort)
     for name in ${known}; do
-        [[ -f "${crate}/docs/${name}" ]] || problem "docs/${name} is listed in check_docs_files or the release hook but is not there"
+        [[ -f "${crate}/docs/${name}" ]] || problem "docs/${name} is listed in check_docs_files but is not there"
     done
 }
 
@@ -192,26 +186,6 @@ check_badge() {
 # --- The crate README --------------------------------------------------------
 
 readme="${crate}/README.md"
-hook="${crate}/release-hook.sh"
-
-mapfile -t sources < <(sed -n 's/^cat \(docs\/[^ ]*\) >\{1,2\} README\.md$/\1/p' "${hook}")
-if [[ ${#sources[@]} -eq 0 ]]; then
-    problem "${hook} builds the README from no file"
-else
-    missing=0
-    for source in "${sources[@]}"; do
-        if [[ ! -f "${crate}/${source}" ]]; then
-            problem "${source} is listed in the release hook but is not there"
-            missing=1
-        fi
-    done
-    if [[ ${missing} -eq 0 ]]; then
-        built="$(cd "${crate}" && cat "${sources[@]}"; echo x)"
-        if [[ "$(cat "${readme}"; echo x)" != "${built}" ]]; then
-            problem "crate README.md is not the build of ${sources[*]}: from crates/gen-changelog run: cat ${sources[*]} > README.md"
-        fi
-    fi
-fi
 
 while IFS= read -r target; do
     [[ -z "${target}" ]] && continue
@@ -304,7 +278,7 @@ check_references "${workspace_readme}" "workspace README"
 check_badge "${workspace_readme}" "workspace README"
 
 if [[ ${failed} -eq 0 ]]; then
-    echo "crate README: built from its sources, ${crate_links} links into the repository resolve, no relative links, badge names Rust ${rust_version}"
+    echo "crate README: ${crate_links} links into the repository resolve, no relative links, badge names Rust ${rust_version}"
     echo "guide and command reference: every relative link and heading resolves"
     echo "documents: docs/ holds only the documents that are checked"
     echo "library: its documentation is the front page only, and its links resolve"

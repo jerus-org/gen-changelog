@@ -17,14 +17,6 @@ if [[ -z "${VERSION}" ]]; then
     exit 1
 fi
 
-# Build README from docs components
-cat docs/readme/head.md > README.md
-# shellcheck disable=SC2129
-cat docs/readme/start.md >> README.md
-cat docs/readme/tail.md >> README.md
-
-echo "Rebuilt README.md from docs components"
-
 # The versions the shipped (committed) change log lists. The new file must list
 # them all, whichever `gen-changelog` the release runs. The committed file is
 # the baseline, not the working tree, which may hold the output of a failed
