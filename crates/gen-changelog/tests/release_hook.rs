@@ -38,13 +38,6 @@ fn workspace() -> TempDir {
         &format!("[package]\nname = \"{CRATE}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
     );
     write(&root.join(format!("crates/{CRATE}/src/lib.rs")), "\n");
-    for doc in [
-        "docs/readme/head.md",
-        "docs/readme/start.md",
-        "docs/readme/tail.md",
-    ] {
-        write(&root.join(format!("crates/{CRATE}/{doc}")), "text\n");
-    }
 
     let repo = Repository::init(root).expect("init");
     repo.remote("origin", "https://github.com/example/project.git")
@@ -247,13 +240,6 @@ fn workspace_with_an_earlier_release() -> TempDir {
         &format!("[package]\nname = \"{CRATE}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
     );
     write(&root.join(format!("crates/{CRATE}/src/lib.rs")), "\n");
-    for doc in [
-        "docs/readme/head.md",
-        "docs/readme/start.md",
-        "docs/readme/tail.md",
-    ] {
-        write(&root.join(format!("crates/{CRATE}/{doc}")), "text\n");
-    }
     commit("feat: add the crate", Some(&format!("{CRATE}-v0.1.0")));
     write(
         &root.join(format!("crates/{CRATE}/src/lib.rs")),

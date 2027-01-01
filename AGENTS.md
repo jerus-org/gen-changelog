@@ -70,7 +70,7 @@ Run the CLI integration tests (trycmd):
 - Root is a thin workspace wrapper (`Cargo.toml`) pointing at `crates/gen-changelog`.
 - `docs/` contains the long-form docs that are embedded/assembled into published documentation:
   - `crates/gen-changelog/src/lib/lib.rs` includes `docs/lib.md` as crate-level docs: a short notice that the library is internal, with no stability promise. The exports are `#[doc(hidden)]`, and `ci/check-readme.sh` checks that the library documents no item.
-  - `crates/gen-changelog/release-hook.sh` rebuilds `crates/gen-changelog/README.md` from `docs/readme/head.md`, `start.md` and `tail.md`; the committed README must equal that build (`ci/check-readme.sh` checks it, with its links and badge; `tests/crate_readme.rs` runs the quick start). The root `README.md` is written by hand and is not rebuilt.
+  - `crates/gen-changelog/README.md` and the root `README.md` are written by hand. `ci/check-readme.sh` checks their links and badge, and `tests/crate_readme.rs` runs the crate README's quick start.
   - `crates/gen-changelog/docs/guide.md` is the guide (commit conventions, configuration, packages, yanked releases, the limits of the output) and `docs/reference.md` the command reference; the crate README links to both. `tests/guide_docs.rs`, `tests/cli_docs.rs` and `tests/readme_docs.rs` check them against the binary, and `ci/check-readme.sh` checks their links.
 
 ### CLI flow (`crates/gen-changelog/src/cli/*`)
@@ -125,7 +125,6 @@ Key internal modules:
 - Releases appear to be driven by **cargo-release** configuration:
   - Root `release.toml`: the tag and commit settings, and the `PRLOG.md` and version replacements.
   - Crate-local `crates/gen-changelog/release.toml` + `crates/gen-changelog/release-hook.sh`:
-    - rebuilds `crates/gen-changelog/README.md` from `docs/`
     - generates `crates/gen-changelog/CHANGELOG.md` with `gen-changelog generate --package gen-changelog`
 
 When working on release behavior, check both the root and crate-local release configs/scripts, since they target different outputs.

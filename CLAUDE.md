@@ -55,15 +55,10 @@ crates/gen-changelog/
   from the branch under review. Only GitHub App bot addresses go in its allow
   list; people are trusted by being collaborators with write access.
 - `PRLOG.md` and `crates/gen-changelog/CHANGELOG.md` are generated: do not edit
-  them. `crates/gen-changelog/README.md` is built from `docs/readme/head.md`,
-  `start.md` and `tail.md` (the list in `release-hook.sh`): edit those, then
-  rebuild it with `cat docs/readme/head.md docs/readme/start.md
-  docs/readme/tail.md > README.md` from the crate directory.
-  `ci/check-readme.sh` fails when the committed file is not that build, has a
-  relative link or a link to a missing file or heading, or has a stale Rust
-  badge; the release rebuilds it too. The workspace `README.md` is written by
-  hand and is not rebuilt; `ci/check-readme.sh` checks its crates table, links,
-  names and badge.
+  them. Both `README.md` files are written by hand and nothing rebuilds them.
+  `ci/check-readme.sh` fails when the crate README has a relative link, a link
+  to a missing file or heading, or a stale Rust badge, and when the workspace
+  README's crates table, links, names or badge are wrong.
 
 ## Development commands
 

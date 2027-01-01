@@ -56,9 +56,8 @@ cargo clippy --all --tests --all-features -- -D warnings
 
 The oldest supported Rust is `rust-version` in the root `Cargo.toml`.
 
-This README is written by hand. The crate's README is rebuilt from
-`crates/gen-changelog/docs/readme/`, so correct the sources and rebuild it, not
-the generated file by hand; `ci/check-readme.sh` checks it.
+Both READMEs are written by hand; `ci/check-readme.sh` checks their links and
+badges.
 
 ## License
 
