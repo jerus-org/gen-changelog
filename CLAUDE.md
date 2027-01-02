@@ -102,9 +102,13 @@ diff. Run `just fmt` first and revert format drift onto unrelated files.
 
 ## CI/CD
 
-CircleCI, 3-file model (`.circleci/{config.yml,release.yml,update_prlog.yml}`)
+CircleCI, 4-file model
+(`.circleci/{config.yml,release.yml,update_prlog.yml,external_links.yml}`)
 on `jerus-org/circleci-toolkit` (version pinned in those files, bumped by
 Renovate). Tests run with nextest. A pull request runs
 `verify_commit_signatures`, which reads `pcu.toml` from `main`. The inline job
 `repository_checks` runs `ci/check-readme.sh` on the toolkit's rolling Rust
-image.
+image. `.circleci/external_links.yml` is a separate pipeline definition run by
+a weekly schedule: it checks the http(s) links in the Markdown files with
+`lychee`, whose version is pinned in the job's install step and whose settings
+are in `lychee.toml`, and it never runs on a pull request.
