@@ -38,11 +38,10 @@ cargo audit -D warnings
 ./ci/check-readme.sh
 ```
 
-CI runs the build, the tests (with `cargo nextest`), clippy, the format check,
-the documentation build and the audit. It does not yet run
-`./ci/check-readme.sh`, so run it yourself when you change a README, the guide
-or the reference. Run `cargo msrv verify` when you change a dependency, and
-`cargo +nightly doc --no-deps --all-features` when you change a doc comment.
+CI runs the build, including one on the minimum supported Rust, the tests (with
+`cargo nextest`), clippy, the format check, the nightly documentation build, the
+audit and `./ci/check-readme.sh`. It does not run `cargo msrv verify`, so run
+that when you change a dependency.
 
 ## Commits
 

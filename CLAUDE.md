@@ -105,4 +105,6 @@ diff. Run `just fmt` first and revert format drift onto unrelated files.
 CircleCI, 3-file model (`.circleci/{config.yml,release.yml,update_prlog.yml}`)
 on `jerus-org/circleci-toolkit` (version pinned in those files, bumped by
 Renovate). Tests run with nextest. A pull request runs
-`verify_commit_signatures`, which reads `pcu.toml` from `main`.
+`verify_commit_signatures`, which reads `pcu.toml` from `main`. The inline job
+`repository_checks` runs `ci/check-readme.sh` on the toolkit's rolling Rust
+image.

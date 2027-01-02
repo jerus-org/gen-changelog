@@ -121,7 +121,7 @@ Key internal modules:
   - Builds `RustPackages { packages_by_name }` used by the CLI.
 
 ## CI and release automation notes
-- CI is configured via CircleCI in `.circleci/config.yml` (the repo has no GitHub Actions workflows).
+- CI is configured via CircleCI in `.circleci/config.yml` (the repo has no GitHub Actions workflows). Its inline job `repository_checks` runs `ci/check-readme.sh`.
 - Releases appear to be driven by **cargo-release** configuration:
   - Root `release.toml`: the tag and commit settings, and the `PRLOG.md` and version replacements.
   - Crate-local `crates/gen-changelog/release.toml` + `crates/gen-changelog/release-hook.sh`:

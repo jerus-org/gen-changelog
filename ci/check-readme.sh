@@ -1,6 +1,8 @@
 #!/bin/bash
-# Checks the two READMEs and the guide. Run from anywhere in the repository; prints every
-# problem and exits 1 if there is one.
+# Checks the documents of the repository: the two READMEs, the guide and the command
+# reference, the policy files, the contents of the crate's docs/ and the front page of
+# the library. Run from anywhere in the repository; prints every problem and exits 1 if
+# there is one. CI runs it as the `repository_checks` job.
 #
 # Both READMEs:
 #   - a link into this repository names a file that exists and, when it has a
