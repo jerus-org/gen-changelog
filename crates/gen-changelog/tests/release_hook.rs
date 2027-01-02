@@ -15,6 +15,7 @@ use std::{
 use git2::Repository;
 use tempfile::TempDir;
 
+#[macro_use]
 mod common;
 
 const CRATE: &str = "gen-changelog";
@@ -108,6 +109,7 @@ fn assert_asked_for_the_package(bin_dir: &Path) {
 
 #[test]
 fn the_hook_writes_the_crate_change_log_from_the_crate_tags() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace();
     let crate_dir = td.path().join(format!("crates/{CRATE}"));
     let bin_dir = Path::new(env!("CARGO_BIN_EXE_gen-changelog"))
@@ -150,6 +152,7 @@ fn the_hook_writes_the_crate_change_log_from_the_crate_tags() {
 
 #[test]
 fn the_hook_fails_the_release_when_a_version_heading_is_duplicated() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace();
     let (_keep, bin_dir) = stub_generator(Some(
         "# Changelog\n\n## [0.2.0] - 2026-01-02\n\n## [0.1.0] - 2026-01-01\n\n## [0.1.0] - 2025-12-01",
@@ -170,6 +173,7 @@ fn the_hook_fails_the_release_when_a_version_heading_is_duplicated() {
 
 #[test]
 fn the_hook_fails_the_release_when_the_new_version_is_missing() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace();
     let (_keep, bin_dir) = stub_generator(Some("# Changelog\n\n## [0.1.0] - 2026-01-01"));
 
@@ -188,6 +192,7 @@ fn the_hook_fails_the_release_when_the_new_version_is_missing() {
 
 #[test]
 fn the_hook_fails_the_release_when_no_change_log_is_written() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace();
     // A file left by an earlier, aborted attempt must not satisfy the check.
     write(
@@ -253,6 +258,7 @@ fn workspace_with_an_earlier_release() -> TempDir {
 /// change log keeps them even though no commit of theirs relates to the crate.
 #[test]
 fn the_hook_keeps_the_releases_before_the_crate_tags() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace_with_an_earlier_release();
     let bin_dir = Path::new(env!("CARGO_BIN_EXE_gen-changelog"))
         .parent()
@@ -287,6 +293,7 @@ fn the_hook_keeps_the_releases_before_the_crate_tags() {
 /// older than the option it would like to pass; an older one is not given it.
 #[test]
 fn the_hook_does_not_pass_an_option_the_generator_lacks() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace_with_an_earlier_release();
     let dir = TempDir::new().expect("temp dir");
     let real = env!("CARGO_BIN_EXE_gen-changelog");
@@ -313,6 +320,7 @@ fn the_hook_does_not_pass_an_option_the_generator_lacks() {
 /// generator that ran may be older than the code being released.
 #[test]
 fn the_hook_fails_the_release_when_a_version_of_the_previous_file_is_lost() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace();
     commit_shipped_change_log(
         &td,
@@ -338,6 +346,7 @@ fn the_hook_fails_the_release_when_a_version_of_the_previous_file_is_lost() {
 
 #[test]
 fn the_hook_accepts_a_file_that_keeps_every_version_of_the_previous_one() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace();
     commit_shipped_change_log(
         &td,
@@ -367,6 +376,7 @@ fn commit_shipped_change_log(td: &TempDir, text: &str) {
 /// compares with the shipped file, not with that one.
 #[test]
 fn the_hook_compares_with_the_shipped_file_not_with_the_working_tree() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace();
     commit_shipped_change_log(
         &td,
@@ -392,6 +402,7 @@ fn the_hook_compares_with_the_shipped_file_not_with_the_working_tree() {
 /// The first release has no shipped file to compare with.
 #[test]
 fn the_hook_accepts_a_first_release_with_no_shipped_file() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace();
     assert!(
         !td.path()
@@ -408,6 +419,7 @@ fn the_hook_accepts_a_first_release_with_no_shipped_file() {
 /// The error says how to let a version go on purpose.
 #[test]
 fn the_error_names_the_step_for_removing_a_version_on_purpose() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace();
     commit_shipped_change_log(&td, "# Changelog\n\n## [0.0.1] - 2025-12-01\n");
     let (_keep, bin_dir) = stub_generator(Some("# Changelog\n\n## [0.2.0] - 2026-01-02"));
@@ -425,6 +437,7 @@ fn the_error_names_the_step_for_removing_a_version_on_purpose() {
 /// versions, so a release must not lose the `[YANKED]` marks of the shipped file.
 #[test]
 fn the_hook_fails_the_release_when_a_yanked_mark_is_lost() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace();
     commit_shipped_change_log(
         &td,
@@ -463,6 +476,7 @@ fn the_hook_fails_the_release_when_a_yanked_mark_is_lost() {
 
 #[test]
 fn the_hook_accepts_a_file_that_keeps_and_adds_yanked_marks() {
+    require_in_workspace!("release-hook.sh");
     let td = workspace();
     commit_shipped_change_log(&td, "# Changelog\n\n## [0.1.0] - 2026-01-01 [YANKED]\n");
     let (_keep, bin_dir) = stub_generator(Some(

@@ -11,6 +11,31 @@ use std::{
 use git2::{Oid, Repository, Signature, Time, Tree};
 use tempfile::TempDir;
 
+/// Whether `crate_dir` is the unpacked package. Cargo writes `Cargo.toml.orig`
+/// into every package, and a checkout of the workspace has none.
+pub fn packaged(crate_dir: &Path) -> bool {
+    crate_dir.join("Cargo.toml.orig").is_file()
+}
+
+/// Whether a test that reads `relative` of the release tooling has to be
+/// skipped: the crate is the package, which does not ship the file. In the
+/// workspace a missing file is not skipped, so the test fails.
+pub fn skip_without(crate_dir: &Path, relative: &str) -> bool {
+    packaged(crate_dir) && !crate_dir.join(relative).exists()
+}
+
+/// Returns from the test that calls it when `relative`, a file of the release
+/// tooling, is not in the package.
+#[allow(unused_macros)]
+macro_rules! require_in_workspace {
+    ($relative:expr) => {
+        if common::skip_without(std::path::Path::new(env!("CARGO_MANIFEST_DIR")), $relative) {
+            eprintln!("skipped: {} is not in the package", $relative);
+            return;
+        }
+    };
+}
+
 /// Commits each `(message, tags)` in turn on top of the last, all with `tree`,
 /// `step_secs` apart, and puts an annotated tag for every name in `tags` on it.
 pub fn commit_history(repo: &Repository, tree: &Tree, step_secs: i64, history: &[(&str, &[&str])]) {
