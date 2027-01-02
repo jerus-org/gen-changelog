@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - chore-remove files nothing builds or reads(pr [#450])
 - docs-write the crate README by hand(pr [#451])
 - docs-add SECURITY.md and CONTRIBUTING.md(pr [#452])
+- test-skip release tooling tests in the package(pr [#458])
 
 ### Fixed
 
@@ -982,6 +983,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#453]: https://github.com/jerus-org/gen-changelog/pull/453
 [#454]: https://github.com/jerus-org/gen-changelog/pull/454
 [#455]: https://github.com/jerus-org/gen-changelog/pull/455
+[#458]: https://github.com/jerus-org/gen-changelog/pull/458
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.3.1...HEAD
 [0.3.1]: https://github.com/jerus-org/gen-changelog/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jerus-org/gen-changelog/compare/v0.2.0...v0.3.0
