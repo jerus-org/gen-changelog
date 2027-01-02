@@ -1,0 +1,35 @@
+version: 2.1
+
+# Weekly check that the external links in the Markdown files are alive.
+#
+# Triggered by a scheduled pipeline (configured in CircleCI project settings
+# under "Triggers"), not by a push or a pull request, so a dead link on another
+# site never blocks a change. The workflow also refuses a run started by a
+# webhook, in case a push or pull request trigger is ever added to this
+# definition; a run started from the API is allowed. The settings are in
+# lychee.toml; the lychee version is pinned in the install step below.
+
+orbs:
+  toolkit: jerus-org/circleci-toolkit@9.1.0
+
+jobs:
+  external_links:
+    executor: toolkit/rust_env_rolling
+    steps:
+      - checkout
+      - run:
+          name: Install lychee
+          command: cargo install lychee --version 0.25.0 --locked
+      - run:
+          name: Check the external links
+          command: |
+            git ls-files -z -- '*.md' ':(exclude)PRLOG.md' ':(exclude,glob)**/CHANGELOG.md' |
+              xargs -0 lychee --config lychee.toml
+
+workflows:
+  external_links:
+    when:
+      not:
+        equal: [webhook, << pipeline.trigger_source >>]
+    jobs:
+      - external_links

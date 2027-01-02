@@ -43,6 +43,10 @@ CI runs the build, including one on the minimum supported Rust, the tests (with
 audit and `./ci/check-readme.sh`. It does not run `cargo msrv verify`, so run
 that when you change a dependency.
 
+The pipeline in `.circleci/external_links.yml` runs on a weekly schedule, not on
+a pull request. It checks with `lychee` that the links in the Markdown files,
+those to other sites included, are alive; its settings are in `lychee.toml`.
+
 ## Commits
 
 The change log of this project is written by `gen-changelog` from the commit

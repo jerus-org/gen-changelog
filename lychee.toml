@@ -1,0 +1,19 @@
+# Weekly check of the http(s) links in the tracked Markdown files. Run by the
+# `external_links` job in .circleci/external_links.yml; it is not part of the
+# pull request checks. It also follows the links back into this repository, as
+# the published `main` serves them; ci/check-readme.sh checks those against the
+# working tree.
+
+no_progress = true
+include_fragments = "anchor-only"
+max_retries = 3
+retry_wait_time = 5
+timeout = 30
+# Anonymous requests to some hosts are rate limited, which is not a dead link.
+accept = ["200..=299", "429"]
+
+exclude = [
+    # The private vulnerability report form needs a signed-in GitHub session,
+    # so it answers an anonymous request with 403.
+    '^https://github\.com/jerus-org/gen-changelog/security/advisories/new$',
+]
