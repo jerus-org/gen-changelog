@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - docs-make the clap text the source of option help(pr [#449])
 - chore-remove files nothing builds or reads(pr [#450])
 - docs-write the crate README by hand(pr [#451])
+- docs-add SECURITY.md and CONTRIBUTING.md(pr [#452])
 
 ### Fixed
 
@@ -972,6 +973,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#449]: https://github.com/jerus-org/gen-changelog/pull/449
 [#450]: https://github.com/jerus-org/gen-changelog/pull/450
 [#451]: https://github.com/jerus-org/gen-changelog/pull/451
+[#452]: https://github.com/jerus-org/gen-changelog/pull/452
 [Unreleased]: https://github.com/jerus-org/gen-changelog/compare/v0.3.1...HEAD
 [0.3.1]: https://github.com/jerus-org/gen-changelog/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jerus-org/gen-changelog/compare/v0.2.0...v0.3.0
