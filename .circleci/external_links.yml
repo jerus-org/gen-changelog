@@ -4,10 +4,13 @@ version: 2.1
 #
 # Triggered by a scheduled pipeline (configured in CircleCI project settings
 # under "Triggers"), not by a push or a pull request, so a dead link on another
-# site never blocks a change. The workflow also refuses a run started by a
-# webhook, in case a push or pull request trigger is ever added to this
-# definition; a run started from the API is allowed. The settings are in
-# lychee.toml; the lychee version is pinned in the install step below.
+# site never blocks a change. The workflow runs only for a schedule or an API
+# call (the Trigger Pipeline button in the CircleCI UI is one, on any branch),
+# so a push or pull request trigger added to this definition cannot start it.
+# It is an allow-list on purpose: those pipelines report a type such as
+# `github_oauth`, not `webhook`, so a deny-list would let them through. The
+# settings are in lychee.toml; the lychee version is pinned in the install step
+# below.
 
 orbs:
   toolkit: jerus-org/circleci-toolkit@9.1.0
@@ -29,7 +32,8 @@ jobs:
 workflows:
   external_links:
     when:
-      not:
-        equal: [webhook, << pipeline.trigger_source >>]
+      or:
+        - equal: [schedule, << pipeline.trigger.type >>]
+        - equal: [api, << pipeline.trigger.type >>]
     jobs:
       - external_links
