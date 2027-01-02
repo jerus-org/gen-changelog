@@ -68,7 +68,7 @@ cargo fmt --all -- --check
 cargo clippy --all --tests --all-features -- -D warnings
 cargo nextest run --workspace --all-features   # CI uses nextest; `just unit-tests` runs cargo test
 cargo test --doc
-ci/check-readme.sh                              # the crate README: build, links, badge
+ci/check-readme.sh                              # the READMEs, guide, reference and policy files: links, badges, docs/ contents
 cargo audit -D warnings                         # reads .cargo/audit.toml
 cargo msrv verify                               # workstation tool
 ```
