@@ -60,6 +60,12 @@ crates/gen-changelog/
   to a missing file or heading, or a stale Rust badge, and when the workspace
   README's crates table, links, names or badge are wrong.
 
+- A test that reads a file the published crate does not ship (`release.toml`,
+  `release-hook.sh`) starts with `require_in_workspace!("<file>")`: it is
+  skipped in the unpacked package and fails in the workspace. To run the tests
+  as a distributor does, unpack the `.crate` from `cargo package` in an empty
+  directory and run `cargo test` there.
+
 ## Development commands
 
 ```bash

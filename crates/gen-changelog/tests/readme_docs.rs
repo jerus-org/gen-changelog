@@ -11,6 +11,7 @@ use gen_changelog::ChangeLogConfig;
 use lazy_regex::regex::Regex;
 use tempfile::TempDir;
 
+#[macro_use]
 mod common;
 use common::after_heading;
 
@@ -66,6 +67,7 @@ fn documents() -> Vec<PathBuf> {
 /// rebuilds it.
 #[test]
 fn every_document_that_quotes_the_version_is_updated_by_the_release() {
+    require_in_workspace!("release.toml");
     let release: toml::Table = toml::from_str(&read("release.toml")).expect("parse release.toml");
     let replacements = release
         .get("pre-release-replacements")
@@ -105,6 +107,7 @@ fn every_document_that_quotes_the_version_is_updated_by_the_release() {
 /// must still name a document and match its text exactly once.
 #[test]
 fn every_release_replacement_still_matches_its_document() {
+    require_in_workspace!("release.toml");
     let release: toml::Table = toml::from_str(&read("release.toml")).expect("parse release.toml");
     let replacements = release
         .get("pre-release-replacements")
