@@ -8,6 +8,18 @@ parameters:
 orbs:
   toolkit: jerus-org/circleci-toolkit@9.1.0
 
+jobs:
+  # The READMEs, the guide, the command reference and the policy files: their
+  # links and headings resolve, the badges name the Rust version, and docs/
+  # holds only checked documents. Run it locally with ./ci/check-readme.sh.
+  repository_checks:
+    executor: toolkit/rust_env_rolling
+    steps:
+      - checkout
+      - run:
+          name: Check the READMEs, the guide and the policy files
+          command: ./ci/check-readme.sh
+
 workflows:
   validation:
     jobs:
@@ -50,6 +62,7 @@ workflows:
             branches:
               ignore:
                 - main
+      - repository_checks
       # security audit only: runs on forked PRs (no secrets exposure) and main
       - toolkit/security:
           name: security audit only
