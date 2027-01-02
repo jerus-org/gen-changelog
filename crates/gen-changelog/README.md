@@ -121,4 +121,6 @@ The entries are your commit messages, grouped and ordered, not rewritten. [Keep 
 
 ## Contribution
 
+How a change gets in is in [CONTRIBUTING.md](https://github.com/jerus-org/gen-changelog/blob/main/CONTRIBUTING.md), and how to report a vulnerability is in [SECURITY.md](https://github.com/jerus-org/gen-changelog/blob/main/SECURITY.md).
+
  Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

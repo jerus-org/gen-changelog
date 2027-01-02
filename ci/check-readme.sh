@@ -19,6 +19,10 @@
 # the tests know. A document nothing checks goes stale unseen, as a copy of the
 # command reference did, so a new one is added to the list here with its check.
 #
+# The policy files at the root, SECURITY.md and CONTRIBUTING.md: a link into this
+# repository names a file that exists and, when it has a fragment, a heading
+# that exists. Both READMEs link to both files.
+#
 # The library, which is internal to the command and has no documented API:
 #   - building its documentation leaves nothing but the front page, so docs.rs
 #     shows no item or module;
@@ -208,6 +212,23 @@ check_badge "${readme}" "crate README"
 check_doc_links "${crate}/docs/guide.md" "the guide"
 check_doc_links "${crate}/docs/reference.md" "the command reference"
 
+# --- The policy files --------------------------------------------------------
+
+for policy in SECURITY.md CONTRIBUTING.md; do
+    if [[ ! -f "${root}/${policy}" ]]; then
+        problem "${policy} is not there"
+        continue
+    fi
+    check_doc_links "${root}/${policy}" "${policy}"
+    check_repo_links "${root}/${policy}" "${policy}"
+done
+for readme_file in "${readme}" "${root}/README.md"; do
+    for policy in SECURITY.md CONTRIBUTING.md; do
+        link_targets "${readme_file}" | grep -qE "(^|/)${policy//./\\.}(#.*)?$" ||
+            problem "${readme_file#"${root}"/} does not link to ${policy}"
+    done
+done
+
 # --- The documents -----------------------------------------------------------
 
 check_docs_files
@@ -281,6 +302,7 @@ if [[ ${failed} -eq 0 ]]; then
     echo "crate README: ${crate_links} links into the repository resolve, no relative links, badge names Rust ${rust_version}"
     echo "guide and command reference: every relative link and heading resolves"
     echo "documents: docs/ holds only the documents that are checked"
+    echo "policy files: SECURITY.md and CONTRIBUTING.md links resolve, both READMEs link to both"
     echo "library: its documentation is the front page only, and its links resolve"
     echo "workspace README: every crate listed, ${workspace_links} links into the repository resolve, links name this repository, badge names Rust ${rust_version}"
 fi
